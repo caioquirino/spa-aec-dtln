@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y meson ninja-build g++
+      - run: sudo apt-get update && sudo apt-get install -y meson ninja-build g++ pkg-config
       - run: meson setup build -Dengine=disabled -Dplugin=disabled
       - run: ninja -C build
       - run: meson test -C build --print-errorlogs

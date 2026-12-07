@@ -36,5 +36,15 @@ int main() {
     CHECK(!dtln::parse_config(bad, c, err));
     CHECK(err.find(bad[0].first) != std::string::npos);
   }
+
+  // Layout mapping: rec 1 ch, out 1 ch, play 2 ch must keep their own counts.
+  dtln::Layout l;
+  CHECK(dtln::map_layout({48000, 1}, {48000, 1}, {48000, 2}, 64, l, err));
+  CHECK(l.rec_ch == 1 && l.out_ch == 1 && l.play_ch == 2 && l.rate == 48000);
+  CHECK(dtln::map_layout({44100, 2}, {0, 0}, {44100, 6}, 64, l, err));
+  CHECK(l.rec_ch == 2 && l.out_ch == 2 && l.play_ch == 6);
+  CHECK(!dtln::map_layout({48000, 1}, {48000, 1}, {44100, 2}, 64, l, err));
+  CHECK(!dtln::map_layout({48000, 1}, {48000, 1}, {48000, 65}, 64, l, err));
+  CHECK(!dtln::map_layout({4000, 1}, {4000, 1}, {4000, 1}, 64, l, err));
   return 0;
 }

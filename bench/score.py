@@ -20,7 +20,10 @@ BANDS = [(100, 500), (500, 1000), (1000, 2000), (2000, 4000), (4000, 8000)]
 def load(p):
     w = wave.open(p); sr = w.getframerate(); ch = w.getnchannels(); sw = w.getsampwidth()
     a = np.frombuffer(w.readframes(w.getnframes()), {2: np.int16, 4: np.int32}[sw]).astype(float)
-    a = a.reshape(-1, ch).mean(1) / float(2 ** (8 * sw - 1)); w.close()
+    a = a.reshape(-1, ch)
+    # Use the loudest channel, not the mean: a source that lands on one channel only would be
+    # halved by averaging.
+    a = a[:, np.argmax((a ** 2).sum(0))] / float(2 ** (8 * sw - 1)); w.close()
     return resample_poly(a, S, sr) if sr != S else a
 
 def rms_db(x):

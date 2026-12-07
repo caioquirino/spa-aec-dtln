@@ -55,4 +55,26 @@ bool parse_config(const std::vector<std::pair<std::string, std::string>>& kv, Pl
   return true;
 }
 
+bool map_layout(const StreamFormat& rec, const StreamFormat& out, const StreamFormat& play,
+                unsigned max_channels, Layout& l, std::string& err) {
+  if (play.rate != rec.rate || (out.rate != 0 && out.rate != rec.rate)) {
+    err = "mismatched sample rates (rec " + std::to_string(rec.rate) + ", out " +
+          std::to_string(out.rate) + ", play " + std::to_string(play.rate) + ")";
+    return false;
+  }
+  if (rec.rate < 8000 || rec.rate > 192000) {
+    err = "unsupported sample rate " + std::to_string(rec.rate);
+    return false;
+  }
+  l.rate = rec.rate;
+  l.rec_ch = rec.channels ? rec.channels : 1;
+  l.play_ch = play.channels ? play.channels : 1;
+  l.out_ch = out.channels ? out.channels : l.rec_ch;
+  if (l.rec_ch > max_channels || l.play_ch > max_channels || l.out_ch > max_channels) {
+    err = "unsupported channel layout";
+    return false;
+  }
+  return true;
+}
+
 }  // namespace dtln

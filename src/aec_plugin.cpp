@@ -50,8 +50,8 @@ int impl_add_listener(void* object, struct spa_hook* listener,
   return 0;
 }
 
-int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_raw* play,
-               struct spa_audio_info_raw* rec, struct spa_audio_info_raw* out) {
+int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_raw* rec,
+               struct spa_audio_info_raw* out, struct spa_audio_info_raw* play) {
   auto* self = static_cast<Impl*>(object);
   State& st = *self->st;
 
@@ -66,24 +66,16 @@ int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_
     spa_log_error(self->log, "spa-aec-dtln: %s", err.c_str());
     return -EINVAL;
   }
-  st.rate = rec->rate;
-  if (play->rate != rec->rate || (out->rate != 0 && out->rate != rec->rate)) {
-    spa_log_error(self->log, "spa-aec-dtln: mismatched sample rates (play %u, rec %u, out %u)",
-                  play->rate, rec->rate, out->rate);
+  dtln::Layout lay;
+  if (!dtln::map_layout({rec->rate, rec->channels}, {out->rate, out->channels},
+                        {play->rate, play->channels}, SPA_AUDIO_MAX_CHANNELS, lay, err)) {
+    spa_log_error(self->log, "spa-aec-dtln: %s", err.c_str());
     return -EINVAL;
   }
-  if (st.rate < 8000 || st.rate > 192000) {
-    spa_log_error(self->log, "spa-aec-dtln: unsupported sample rate %u", st.rate);
-    return -EINVAL;
-  }
-  st.rec_ch = std::max<uint32_t>(1, rec->channels);
-  st.play_ch = std::max<uint32_t>(1, play->channels);
-  st.out_ch = std::max<uint32_t>(1, out->channels ? out->channels : rec->channels);
-  if (st.rec_ch > SPA_AUDIO_MAX_CHANNELS || st.play_ch > SPA_AUDIO_MAX_CHANNELS ||
-      st.out_ch > SPA_AUDIO_MAX_CHANNELS) {
-    spa_log_error(self->log, "spa-aec-dtln: unsupported channel layout");
-    return -EINVAL;
-  }
+  st.rate = lay.rate;
+  st.rec_ch = lay.rec_ch;
+  st.play_ch = lay.play_ch;
+  st.out_ch = lay.out_ch;
   try {
     dtln::DtlnEngine::Config ec;
     ec.model_dir = cfg.model_dir;
@@ -108,11 +100,11 @@ int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_
 }
 
 // Nothing may throw across the C boundary.
-int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_raw* play,
-               struct spa_audio_info_raw* rec, struct spa_audio_info_raw* out) {
+int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_raw* rec,
+               struct spa_audio_info_raw* out, struct spa_audio_info_raw* play) {
   auto* self = static_cast<Impl*>(object);
   try {
-    return init2_body(object, args, play, rec, out);
+    return init2_body(object, args, rec, out, play);
   } catch (const std::bad_alloc&) {
     spa_log_error(self->log, "spa-aec-dtln: out of memory");
     return -ENOMEM;
@@ -127,13 +119,13 @@ int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_
 
 int impl_init(void* object, const struct spa_dict* args, const struct spa_audio_info_raw* info) {
   struct spa_audio_info_raw a = *info, b = *info, c = *info;
-  return impl_init2(object, args, &a, &b, &c);
+  return impl_init2(object, args, &a, &b, &c);  // rec, out, play: all identical here
 }
 
 int impl_run(void* object, const float* rec[], const float* play[], float* out[], uint32_t n) {
   auto* self = static_cast<Impl*>(object);
   State& st = *self->st;
-  if (!st.proc) return -EIO;
+  if (!st.proc || !rec || !play || !out) return -EIO;  // channel counts are clamped by map_layout
   try {
   for (uint32_t off = 0; off < n; off += kScratch) {
     const uint32_t m = std::min(kScratch, n - off);
@@ -209,8 +201,12 @@ int impl_init_handle(const struct spa_handle_factory*, struct spa_handle* handle
                                        &impl_aec, self);
   self->aec.name = "dtln";
   self->aec.info = nullptr;
-  // Model hop latency 24 ms plus ~23 ms processor buffering (measured): 2256 samples at 48 kHz.
-  self->aec.latency = "2256/48000";
+  // PipeWire's echo-cancel module treats this string as the processing block size (it overrides
+  // node.latency and calls run() only on whole blocks), so we leave it unset: run() then gets
+  // whatever block the graph uses (taken from the first buffer). AecProcessor primes 1024
+  // samples at 48 kHz (~21 ms), enough for steady callbacks of up to that size; larger quanta
+  // would show up as underruns in the closing log line.
+  self->aec.latency = nullptr;
   self->st = new (std::nothrow) State();
   return self->st ? 0 : -ENOMEM;
 }

@@ -38,7 +38,7 @@ cfg="{ library.name = $lib
   node.latency = 1024/48000
   source.props = { node.name = bench-source node.description = \"bench source\" }
   sink.props   = { node.name = bench-sink   node.description = \"bench sink\" }
-  capture.props  = { node.name = bench-capture  node.target = bench-mixbus stream.capture.sink = true stream.dont-remix = true }
+  capture.props  = { node.name = bench-capture  node.target = bench-mixbus stream.capture.sink = true }
   playback.props = { node.name = bench-playback node.target = \"$SPK\" }"
 [ -n "$args" ] && cfg="$cfg
   aec.args = $args"

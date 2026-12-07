@@ -1,7 +1,10 @@
 # spa-aec-dtln: design
 
 Date: 2026-12-07
-Status: draft, awaiting review
+Status: draft, awaiting review. Implementation notes:
+- The overrun counter is only logged (`aec.info` is `nullptr`).
+- The factory name is `audio.aec` (`SPA_NAME_AEC`); `library.name` selects the file.
+- The alignment probe was replaced by the plugin's own delay tracker.
 
 ## Goal
 
@@ -140,7 +143,8 @@ Three layers:
    scripts live in the repo so others can reproduce it. This is a local test;
    it needs audio hardware.
 
-CI runs layers 1 and 2 only.
+CI runs layers 1 and 2 only. In practice CI runs the model-free unit tests only: the engine and
+golden tests need ONNX Runtime and the converted models, and run locally.
 
 ## Models and licence
 
