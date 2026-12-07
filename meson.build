@@ -16,14 +16,19 @@ core_sources = files(
   'src/processor.cpp',
 )
 core = static_library('dtln_core', core_sources,
-  include_directories: inc, dependencies: threads, pic: true)
+  include_directories: inc, dependencies: threads, pic: true, gnu_symbol_visibility: 'hidden')
 core_dep = declare_dependency(link_with: core, include_directories: inc,
   dependencies: threads)
 
 ort = dependency('libonnxruntime', required: get_option('engine'))
+# The plugin needs the engine, so plugin=enabled implies ORT is mandatory.
+if get_option('plugin').enabled() and not ort.found()
+  error('plugin=enabled requires libonnxruntime')
+endif
 if ort.found()
   engine = static_library('dtln_engine', 'src/dtln_engine.cpp',
-    include_directories: inc, dependencies: [ort, core_dep], pic: true)
+    include_directories: inc, dependencies: [ort, core_dep], pic: true,
+    gnu_symbol_visibility: 'hidden')
   engine_dep = declare_dependency(link_with: engine, include_directories: inc,
     dependencies: [ort, core_dep])
 endif
@@ -40,9 +45,10 @@ if spa.found() and ort.found()
     dependencies: [engine_dep, spa],
     gnu_symbol_visibility: 'hidden',
     install: true,
+    link_args: ['-Wl,--exclude-libs,ALL'],
     install_dir: spa_plugindir / 'aec')
   if fs.is_dir('models')
     install_subdir('models', install_dir: get_option('datadir') / 'spa-aec-dtln',
-      exclude_directories: ['tflite'], strip_directory: false)
+      exclude_directories: ['tflite'])
   endif
 endif

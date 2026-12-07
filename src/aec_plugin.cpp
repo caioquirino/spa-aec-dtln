@@ -50,7 +50,7 @@ int impl_add_listener(void* object, struct spa_hook* listener,
   return 0;
 }
 
-int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_raw* play,
+int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_raw* play,
                struct spa_audio_info_raw* rec, struct spa_audio_info_raw* out) {
   auto* self = static_cast<Impl*>(object);
   State& st = *self->st;
@@ -67,6 +67,11 @@ int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_
     return -EINVAL;
   }
   st.rate = rec->rate;
+  if (play->rate != rec->rate || (out->rate != 0 && out->rate != rec->rate)) {
+    spa_log_error(self->log, "spa-aec-dtln: mismatched sample rates (play %u, rec %u, out %u)",
+                  play->rate, rec->rate, out->rate);
+    return -EINVAL;
+  }
   if (st.rate < 8000 || st.rate > 192000) {
     spa_log_error(self->log, "spa-aec-dtln: unsupported sample rate %u", st.rate);
     return -EINVAL;
@@ -87,6 +92,9 @@ int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_
     dtln::AecProcessor::Options po;
     po.fixed_delay_ms = cfg.delay_ms;
     st.proc = std::make_unique<dtln::AecProcessor>(st.rate, std::make_unique<dtln::DtlnEngine>(ec), po);
+  } catch (const std::bad_alloc&) {
+    spa_log_error(self->log, "spa-aec-dtln: out of memory");
+    return -ENOMEM;
   } catch (const std::exception& e) {
     spa_log_error(self->log, "%s (model dir: %s)", e.what(), cfg.model_dir.c_str());
     return -ENOENT;
@@ -99,6 +107,24 @@ int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_
   return 0;
 }
 
+// Nothing may throw across the C boundary.
+int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_raw* play,
+               struct spa_audio_info_raw* rec, struct spa_audio_info_raw* out) {
+  auto* self = static_cast<Impl*>(object);
+  try {
+    return init2_body(object, args, play, rec, out);
+  } catch (const std::bad_alloc&) {
+    spa_log_error(self->log, "spa-aec-dtln: out of memory");
+    return -ENOMEM;
+  } catch (const std::exception& e) {
+    spa_log_error(self->log, "spa-aec-dtln: init failed: %s", e.what());
+    return -EIO;
+  } catch (...) {
+    spa_log_error(self->log, "spa-aec-dtln: init failed (unknown exception)");
+    return -EIO;
+  }
+}
+
 int impl_init(void* object, const struct spa_dict* args, const struct spa_audio_info_raw* info) {
   struct spa_audio_info_raw a = *info, b = *info, c = *info;
   return impl_init2(object, args, &a, &b, &c);
@@ -108,6 +134,7 @@ int impl_run(void* object, const float* rec[], const float* play[], float* out[]
   auto* self = static_cast<Impl*>(object);
   State& st = *self->st;
   if (!st.proc) return -EIO;
+  try {
   for (uint32_t off = 0; off < n; off += kScratch) {
     const uint32_t m = std::min(kScratch, n - off);
     for (uint32_t i = 0; i < m; ++i) {
@@ -119,6 +146,10 @@ int impl_run(void* object, const float* rec[], const float* play[], float* out[]
     }
     st.proc->process(st.mic.data(), st.ref.data(), st.out.data(), m);
     for (uint32_t c = 0; c < st.out_ch; ++c) std::memcpy(out[c] + off, st.out.data(), m * sizeof(float));
+  }
+  } catch (...) {
+    // Fail safe: pass the mic through untouched.
+    for (uint32_t c = 0; c < st.out_ch; ++c) std::memcpy(out[c], rec[0], n * sizeof(float));
   }
   return 0;
 }
@@ -160,6 +191,7 @@ int impl_clear(struct spa_handle* handle) {
     delete self->st;
     self->st = nullptr;
   }
+  spa_hook_list_clean(&self->hooks);
   return 0;
 }
 
