@@ -8,3 +8,5 @@
 __pycache__/
 .venv*/
 .openidea/
+bench/stimuli/
+bench/out/
