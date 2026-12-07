@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -18,6 +19,8 @@ class DtlnEngine : public HopProcessor {
   ~DtlnEngine() override;
   void process_hop(const float* mic, const float* ref, float* out) override;
   void reset();
+  // Number of hops whose ONNX Runtime call failed (those hops output silence).
+  uint64_t errors() const;
 
  private:
   struct Impl;

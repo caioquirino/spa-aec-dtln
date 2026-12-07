@@ -62,5 +62,42 @@ int main() {
   std::vector<float> again(mic.size());
   for (size_t i = 0; i < mic.size(); i += 128) eng.process_hop(&mic[i], &ref[i], &again[i]);
   for (size_t i = 0; i < got.size(); ++i) CHECK(again[i] == got[i]);
+  CHECK(eng.errors() == 0);
+
+  // 4. Smoke test: every model size constructs, binds and produces finite, non-silent output.
+  for (int size : {128, 256, 512}) {
+    if (!std::ifstream(std::string(md) + "/dtln_aec_" + std::to_string(size) + "_2.onnx")) continue;
+    dtln::DtlnEngine::Config c;
+    c.model_dir = md;
+    c.model_size = size;
+    dtln::DtlnEngine e(c);
+    double energy = 0;
+    float o[128];
+    for (int h = 0; h < 100; ++h) {
+      e.process_hop(&mic[h * 128], &ref[h * 128], o);
+      for (float v : o) {
+        CHECK(std::isfinite(v));
+        energy += double(v) * v;
+      }
+    }
+    std::fprintf(stderr, "size %d: output energy %g, errors %llu\n", size, energy,
+                 (unsigned long long)e.errors());
+    CHECK(energy > 0);
+    CHECK(e.errors() == 0);
+  }
+
+  // 5. An invalid model size is rejected.
+  {
+    dtln::DtlnEngine::Config c;
+    c.model_dir = md;
+    c.model_size = 100;
+    bool threw = false;
+    try {
+      dtln::DtlnEngine e(c);
+    } catch (const std::runtime_error&) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
   return 0;
 }

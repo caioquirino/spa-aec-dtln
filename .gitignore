@@ -7,3 +7,4 @@
 *.f32
 __pycache__/
 .venv*/
+.openidea/

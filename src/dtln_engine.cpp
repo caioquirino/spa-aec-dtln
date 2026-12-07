@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
@@ -106,16 +107,37 @@ struct DtlnEngine::Impl {
     h.out_vals[1] = h.new_state_val;
   }
 
-  void run(Half& h) {
-    Ort::ThrowOnError(Ort::GetApi().Run(*h.session, nullptr, h.in_names, h.in_vals, 3,
-                                        h.out_names, 2, h.out_vals));
+  // Never throws. Returns false if ORT reported an error.
+  bool run(Half& h) {
+    const OrtApi& api = Ort::GetApi();
+    OrtStatus* st = api.Run(*h.session, nullptr, h.in_names, h.in_vals, 3, h.out_names, 2,
+                            h.out_vals);
+    if (st) {
+      api.ReleaseStatus(st);
+      return false;
+    }
     std::memcpy(h.state.data(), h.new_state.data(), h.state.size() * sizeof(float));
+    return true;
   }
+
+  void clear_states() {
+    for (Half* h : {&h1, &h2}) {
+      std::fill(h->state.begin(), h->state.end(), 0.f);
+      std::fill(h->new_state.begin(), h->new_state.end(), 0.f);
+    }
+    out_buf.fill(0.f);
+  }
+
+  uint64_t errors = 0;
 };
 
-DtlnEngine::DtlnEngine(const Config& cfg) : p_(std::make_unique<Impl>()) {
+static const DtlnEngine::Config& validated(const DtlnEngine::Config& cfg) {
   if (cfg.model_size != 128 && cfg.model_size != 256 && cfg.model_size != 512)
     throw std::runtime_error("spa-aec-dtln: model size must be 128, 256 or 512");
+  return cfg;
+}
+
+DtlnEngine::DtlnEngine(const Config& cfg) : p_((validated(cfg), std::make_unique<Impl>())) {
   p_->opts.SetIntraOpNumThreads(std::max(1, cfg.threads));
   p_->opts.SetInterOpNumThreads(1);
   p_->opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
@@ -130,14 +152,12 @@ DtlnEngine::DtlnEngine(const Config& cfg) : p_(std::make_unique<Impl>()) {
 DtlnEngine::~DtlnEngine() = default;
 
 void DtlnEngine::reset() {
-  for (Half* h : {&p_->h1, &p_->h2}) {
-    std::fill(h->state.begin(), h->state.end(), 0.f);
-    std::fill(h->new_state.begin(), h->new_state.end(), 0.f);
-  }
+  p_->clear_states();
   p_->in_buf.fill(0.f);
   p_->lpb_buf.fill(0.f);
-  p_->out_buf.fill(0.f);
 }
+
+uint64_t DtlnEngine::errors() const { return p_->errors; }
 
 void DtlnEngine::process_hop(const float* mic, const float* ref, float* out) {
   Impl& p = *p_;
@@ -154,12 +174,25 @@ void DtlnEngine::process_hop(const float* mic, const float* ref, float* out) {
     p.mag[k] = std::abs(p.spec[k]);
     p.lpb_mag[k] = std::abs(p.lpb_spec[k]);
   }
-  p.run(p.h1);
+  // If ORT fails, this hop is silent (zeros), the error counter is bumped and the LSTM states
+  // and overlap buffer are cleared so the next hop starts from a consistent state. The input
+  // windows keep sliding, so processing resumes by itself. process_hop never throws.
+  if (!p.run(p.h1)) {
+    p.errors++;
+    p.clear_states();
+    std::memset(out, 0, kHop * sizeof(float));
+    return;
+  }
   for (size_t k = 0; k < kBins; ++k) p.spec[k] *= p.mask[k];
   p.fft.irfft(p.spec.data(), p.est.data());
 
   // Part 2: masked time-domain block + loopback window in, enhanced block out; overlap-add.
-  p.run(p.h2);
+  if (!p.run(p.h2)) {
+    p.errors++;
+    p.clear_states();
+    std::memset(out, 0, kHop * sizeof(float));
+    return;
+  }
   std::memmove(p.out_buf.data(), p.out_buf.data() + kHop, (kBlock - kHop) * sizeof(float));
   std::memset(p.out_buf.data() + (kBlock - kHop), 0, kHop * sizeof(float));
   for (size_t i = 0; i < kBlock; ++i) p.out_buf[i] += p.res2[i];
