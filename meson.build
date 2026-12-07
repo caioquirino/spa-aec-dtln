@@ -17,3 +17,15 @@ core_dep = declare_dependency(link_with: core, include_directories: inc,
   dependencies: threads)
 
 subdir('tests')
+
+spa = dependency('libspa-0.2', required: get_option('plugin'))
+if spa.found()
+  spa_plugindir = spa.get_variable(pkgconfig: 'plugindir',
+    default_value: get_option('prefix') / get_option('libdir') / 'spa-0.2')
+  shared_module('spa-aec-dtln', 'src/aec_plugin.cpp',
+    name_prefix: 'lib',
+    dependencies: [core_dep, spa],
+    gnu_symbol_visibility: 'hidden',
+    install: true,
+    install_dir: spa_plugindir / 'aec')
+endif
