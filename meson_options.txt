@@ -1,0 +1,8 @@
+option('engine', type: 'feature', value: 'auto',
+       description: 'Build the ONNX Runtime DTLN engine')
+option('plugin', type: 'feature', value: 'auto',
+       description: 'Build the SPA plugin (needs libspa-0.2)')
+option('test_model_dir', type: 'string', value: '',
+       description: 'Directory with converted ONNX models, enables the golden test')
+option('test_golden_dir', type: 'string', value: '',
+       description: 'Directory with golden vectors from tools/make_golden.py')

@@ -1,1 +1,9 @@
 .superpowers/
+/build/
+/models/
+/golden/
+*.onnx
+*.tflite
+*.f32
+__pycache__/
+.venv*/
