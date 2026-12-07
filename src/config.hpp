@@ -3,13 +3,17 @@
 #include <utility>
 #include <vector>
 
+#ifndef DTLN_DEFAULT_MODEL_DIR
+#define DTLN_DEFAULT_MODEL_DIR "/usr/share/spa-aec-dtln/models"
+#endif
+
 namespace dtln {
 
 struct PluginConfig {
   int model = 512;
   int threads = 1;
   int delay_ms = -1;  // -1 = estimate automatically
-  std::string model_dir = "/usr/share/spa-aec-dtln/models";
+  std::string model_dir = DTLN_DEFAULT_MODEL_DIR;
   std::string provider = "cpu";
 };
 

@@ -225,7 +225,7 @@ int impl_enum_interface_info(const struct spa_handle_factory*, const struct spa_
 }
 
 const struct spa_handle_factory impl_factory = {
-    SPA_VERSION_HANDLE_FACTORY, "spa.aec.dtln", nullptr, impl_get_size,
+    SPA_VERSION_HANDLE_FACTORY, SPA_NAME_AEC, nullptr, impl_get_size,
     impl_init_handle,           impl_enum_interface_info,
 };
 

@@ -5,13 +5,17 @@
 
 #include "hop_processor.hpp"
 
+#ifndef DTLN_DEFAULT_MODEL_DIR
+#define DTLN_DEFAULT_MODEL_DIR "/usr/share/spa-aec-dtln/models"
+#endif
+
 namespace dtln {
 
 // DTLN-aec through ONNX Runtime. Output lags input by 384 samples (24 ms).
 class DtlnEngine : public HopProcessor {
  public:
   struct Config {
-    std::string model_dir = "/usr/share/spa-aec-dtln/models";
+    std::string model_dir = DTLN_DEFAULT_MODEL_DIR;
     int model_size = 512;  // 128, 256 or 512
     int threads = 1;
   };

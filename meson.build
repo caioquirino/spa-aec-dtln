@@ -6,6 +6,9 @@ project('spa-aec-dtln', 'cpp',
                     'b_ndebug=if-release'])
 
 threads = dependency('threads')
+add_project_arguments(
+  '-DDTLN_DEFAULT_MODEL_DIR="' + (get_option('prefix') / get_option('datadir') / 'spa-aec-dtln' / 'models') + '"',
+  language: 'cpp')
 inc = include_directories('src')
 
 core_sources = files(

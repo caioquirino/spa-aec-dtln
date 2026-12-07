@@ -14,6 +14,7 @@ int main() {
   // Defaults.
   CHECK(dtln::parse_config({}, c, err));
   CHECK(c.model == 512 && c.threads == 1 && c.delay_ms == -1 && c.provider == "cpu");
+  CHECK(!c.model_dir.empty());
 
   // Valid values.
   c = {};
