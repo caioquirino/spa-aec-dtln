@@ -48,7 +48,11 @@ When unloading, the plugin logs `closing, N overrun hops, M underrun samples` at
 
 Measured on the benchmark host (AMD Ryzen AI 7 PRO 360, PipeWire 1.6.12), whole `pw-cli` host
 process, single DTLN thread, steady state during double talk, 15 s window: DTLN 512 18.7 % of one
-core, DTLN 256 8.3 %, WebRTC 3.3 %.
+core, DTLN 256 8.3 %, WebRTC 3.3 %. A later run with the corrected harness measured much higher
+figures for the same host process (DTLN 512 39.4 %, DTLN 256 12.9 %, WebRTC 2.7 %; the process
+includes everything the `pw-cli` host runs), so treat the cost as varying by run. The isolated
+engine benchmark showed about 1.5 ms per 8 ms hop for DTLN 512 (about 19 % of the budget, single
+thread).
 
 Latency: the model itself adds 24 ms and the processor primes its output with 1024 samples at
 48 kHz (about 21 ms); the echo-cancel module adds its own block buffering on top. The total has
@@ -67,25 +71,33 @@ time and not shipped in this repository.
 
 `bench/` contains the double-talk benchmark: synthetic voices through real loudspeakers and
 microphone, WebRTC vs DTLN 512 vs DTLN 256, with a quiet-room control for contamination (see
-`bench/README.md`). Results from the last run (caller at -31 dBFS, one run per engine):
+`bench/README.md`). Results below are single runs per engine, with synthetic voices, in one room
+with one microphone, at a moderate speaker level; the control floor was -89.7 dBFS and the
+lead-in contamination checks were ok. Scores are the change of the near-end voice during double
+talk per band (dB, 0 = untouched):
 
-| engine | 0.1-0.5k | 0.5-1k | 1-2k | 2-4k | 4-8k | distortion | echo cut caller-only before / after your speech (as measured, inflated ~6 dB, see below) |
-|---|---|---|---|---|---|---|---|
-| WebRTC | -0.8 | -0.2 | +0.1 | +0.1 | 0.0 | 3.3 dB | 25.8 / 7.7 dB |
-| DTLN 512 | 0.0 | 0.0 | -0.1 | -0.1 | -0.2 | 1.8 dB | 34.9 / 22.4 dB |
-| DTLN 256 | +0.1 | -0.0 | -0.1 | -0.2 | -0.5 | 1.8 dB | 35.5 / 17.4 dB |
+| engine | 0.1-0.5k | 0.5-1k | 1-2k | 2-4k | 4-8k | gain | distortion | caller leak | echo cut before / after your speech |
+|---|---|---|---|---|---|---|---|---|---|
+| WebRTC | -1.3 | -0.6 | -1.4 | -2.9 | -4.3 | -1.2 dB | 6.8 dB | -48.8 dB | 31.2 / 30.5 dB |
+| DTLN 512 | -0.0 | -0.1 | -0.2 | -0.3 | -0.3 | -0.1 dB | 5.8 dB | -41.0 dB | 27.5 / 16.3 dB |
+| DTLN 256 | -0.0 | -0.1 | -0.2 | -0.1 | -0.3 | -0.1 dB | 1.2 dB | -38.8 dB | 7.2 / 8.1 dB |
 
-Band changes are relative to the overall gain (-6.0 dB for all engines, a harness artefact, see
-below). In this run both engines left the near-end voice spectrum in the overlap essentially
-intact (within 1 dB per band); the earlier design-phase observation that WebRTC loses about 10 dB
-in the 1-4 kHz overlap was not reproduced with synthetic voices at this lower level, so this
-benchmark does not demonstrate WebRTC failing at double talk. In this run DTLN showed lower
-spectral distortion and higher echo cut after the near-end speech, but this is a single run per
-engine on one machine with synthetic voices, and run-to-run variation is large (the distortion
-of WebRTC was 8.8 dB in one earlier run and 3.3 dB in another). It is not a statistical result.
+What this run shows: WebRTC attenuated the near-end voice during double talk progressively with
+frequency (-2.9 dB at 2-4 kHz, -4.3 dB at 4-8 kHz), while DTLN left it essentially untouched
+(0.3 dB or less). That agrees in direction with an earlier recording-based finding, which was
+larger at a louder speaker level. In this run WebRTC removed more of the caller's echo (leak
+-48.8 dB against -41.0 and -38.8 dB; echo cut 31 / 30 dB against 27.5 / 16.3 dB for DTLN 512 and
+7.2 / 8.1 dB for DTLN 256), so DTLN traded some echo suppression for keeping the user's voice
+intact. DTLN's demonstrated benefit is voice preservation in the overlap; its echo suppression
+was not better in this test.
 
-Known harness problem: the capture stream was set to not remix, so the mono microphone landed on
-the front-left channel only and the mono downmix in the scorer halved its level. This inflated
-the echo-cut figures by about 6 dB; the corrected approximate values are WebRTC 19.8 / 1.7, DTLN
-512 28.9 / 16.4, DTLN 256 29.5 / 11.4 dB. The harness is fixed (`bench/trial.sh`,
-`bench/score.py`) and the numbers are to be re-measured.
+Caveats:
+- The DTLN 256 echo cut (about 7 dB) is anomalously low compared with an earlier run and is
+  unexplained; it needs more runs. Also, the contamination file for that trial holds only the
+  control line (no lead-in check result was recorded for it), so its lead-in check did not run.
+- Distortion figures vary a lot between runs (WebRTC scored 8.8, 3.3 and 6.8 dB in different
+  runs), so no conclusion should be drawn from them.
+- Host-process CPU is given under Cost above; the DTLN 512 figure was higher in this run than
+  in the earlier one.
+- Plugin logs for DTLN 512 and DTLN 256 report 0 overrun hops and 0 underrun samples.
+- Total end-to-end latency has not yet been measured.
