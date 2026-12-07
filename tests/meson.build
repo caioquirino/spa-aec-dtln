@@ -5,3 +5,10 @@ foreach t : unit_tests
     include_directories: inc, dependencies: core_dep)
   test(t, exe)
 endforeach
+
+if ort.found()
+  engine_test = executable('test_engine', 'test_engine.cpp', dependencies: engine_dep)
+  test('engine', engine_test,
+    env: {'DTLN_MODEL_DIR': get_option('test_model_dir'),
+          'DTLN_GOLDEN_DIR': get_option('test_golden_dir')})
+endif

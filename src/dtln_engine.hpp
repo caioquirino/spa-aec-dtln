@@ -1,0 +1,27 @@
+#pragma once
+#include <memory>
+#include <string>
+
+#include "hop_processor.hpp"
+
+namespace dtln {
+
+// DTLN-aec through ONNX Runtime. Output lags input by 384 samples (24 ms).
+class DtlnEngine : public HopProcessor {
+ public:
+  struct Config {
+    std::string model_dir = "/usr/share/spa-aec-dtln/models";
+    int model_size = 512;  // 128, 256 or 512
+    int threads = 1;
+  };
+  explicit DtlnEngine(const Config& cfg);  // throws std::runtime_error
+  ~DtlnEngine() override;
+  void process_hop(const float* mic, const float* ref, float* out) override;
+  void reset();
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> p_;
+};
+
+}  // namespace dtln

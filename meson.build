@@ -18,6 +18,14 @@ core = static_library('dtln_core', core_sources,
 core_dep = declare_dependency(link_with: core, include_directories: inc,
   dependencies: threads)
 
+ort = dependency('libonnxruntime', required: get_option('engine'))
+if ort.found()
+  engine = static_library('dtln_engine', 'src/dtln_engine.cpp',
+    include_directories: inc, dependencies: [ort, core_dep], pic: true)
+  engine_dep = declare_dependency(link_with: engine, include_directories: inc,
+    dependencies: [ort, core_dep])
+endif
+
 subdir('tests')
 
 spa = dependency('libspa-0.2', required: get_option('plugin'))
