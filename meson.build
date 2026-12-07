@@ -11,6 +11,7 @@ inc = include_directories('src')
 core_sources = files(
   'src/fft.cpp',
   'src/resampler.cpp',
+  'src/delay.cpp',
 )
 core = static_library('dtln_core', core_sources,
   include_directories: inc, dependencies: threads, pic: true)

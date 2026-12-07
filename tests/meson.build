@@ -1,4 +1,4 @@
-unit_tests = ['fft', 'resampler']
+unit_tests = ['fft', 'resampler', 'delay']
 
 foreach t : unit_tests
   exe = executable('test_' + t, 'test_' + t + '.cpp',
