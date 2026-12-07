@@ -1,4 +1,5 @@
-// Passthrough SPA AEC plugin with a debug probe. Replaced by the real shim in Task 8.
+// SPA audio AEC plugin: DTLN-aec through ONNX Runtime. Mono processing; any channel layout is
+// downmixed (rec, play) and the result is written to every output channel.
 #include <spa/interfaces/audio/aec.h>
 #include <spa/param/audio/raw.h>
 #include <spa/support/log.h>
@@ -11,21 +12,27 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <cstdio>
 #include <cstring>
+#include <exception>
+#include <memory>
 #include <new>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "config.hpp"
+#include "dtln_engine.hpp"
+#include "processor.hpp"
 
 namespace {
 
+constexpr uint32_t kScratch = 4096;
+
 struct State {
-  std::string probe_dir;
-  FILE* probe_rec = nullptr;
-  FILE* probe_play = nullptr;
+  std::unique_ptr<dtln::AecProcessor> proc;
   uint32_t rate = 48000, rec_ch = 1, play_ch = 1, out_ch = 1;
-  uint64_t probed = 0;
-  std::vector<float> mono_rec, mono_play;
+  std::vector<float> mic, ref, out;
+  uint64_t last_overruns = 0;
 };
 
 struct Impl {
@@ -47,29 +54,48 @@ int impl_init2(void* object, const struct spa_dict* args, struct spa_audio_info_
                struct spa_audio_info_raw* rec, struct spa_audio_info_raw* out) {
   auto* self = static_cast<Impl*>(object);
   State& st = *self->st;
+
+  std::vector<std::pair<std::string, std::string>> kv;
   if (args) {
     const struct spa_dict_item* it;
-    spa_dict_for_each(it, args) {
-      if (spa_streq(it->key, "dtln.probe_dir")) st.probe_dir = it->value;
-    }
+    spa_dict_for_each(it, args) kv.emplace_back(it->key, it->value ? it->value : "");
   }
-  st.rate = rec->rate ? rec->rate : 48000;
-  st.rec_ch = rec->channels ? rec->channels : 1;
-  st.play_ch = play->channels ? play->channels : 1;
-  st.out_ch = out->channels ? out->channels : st.rec_ch;
-  st.mono_rec.assign(4096, 0.f);
-  st.mono_play.assign(4096, 0.f);
-  if (!st.probe_dir.empty()) {
-    st.probe_rec = std::fopen((st.probe_dir + "/rec.f32").c_str(), "wb");
-    st.probe_play = std::fopen((st.probe_dir + "/play.f32").c_str(), "wb");
-    if (FILE* f = std::fopen((st.probe_dir + "/info.txt").c_str(), "w")) {
-      std::fprintf(f, "rate=%u rec_ch=%u play_ch=%u out_ch=%u\n", st.rate, st.rec_ch, st.play_ch,
-                   st.out_ch);
-      std::fclose(f);
-    }
+  dtln::PluginConfig cfg;
+  std::string err;
+  if (!dtln::parse_config(kv, cfg, err)) {
+    spa_log_error(self->log, "spa-aec-dtln: %s", err.c_str());
+    return -EINVAL;
   }
-  spa_log_info(self->log, "spa-aec-dtln: init rate=%u rec=%u play=%u out=%u", st.rate, st.rec_ch,
-               st.play_ch, st.out_ch);
+  st.rate = rec->rate;
+  if (st.rate < 8000 || st.rate > 192000) {
+    spa_log_error(self->log, "spa-aec-dtln: unsupported sample rate %u", st.rate);
+    return -EINVAL;
+  }
+  st.rec_ch = std::max<uint32_t>(1, rec->channels);
+  st.play_ch = std::max<uint32_t>(1, play->channels);
+  st.out_ch = std::max<uint32_t>(1, out->channels ? out->channels : rec->channels);
+  if (st.rec_ch > SPA_AUDIO_MAX_CHANNELS || st.play_ch > SPA_AUDIO_MAX_CHANNELS ||
+      st.out_ch > SPA_AUDIO_MAX_CHANNELS) {
+    spa_log_error(self->log, "spa-aec-dtln: unsupported channel layout");
+    return -EINVAL;
+  }
+  try {
+    dtln::DtlnEngine::Config ec;
+    ec.model_dir = cfg.model_dir;
+    ec.model_size = cfg.model;
+    ec.threads = cfg.threads;
+    dtln::AecProcessor::Options po;
+    po.fixed_delay_ms = cfg.delay_ms;
+    st.proc = std::make_unique<dtln::AecProcessor>(st.rate, std::make_unique<dtln::DtlnEngine>(ec), po);
+  } catch (const std::exception& e) {
+    spa_log_error(self->log, "%s (model dir: %s)", e.what(), cfg.model_dir.c_str());
+    return -ENOENT;
+  }
+  st.mic.assign(kScratch, 0.f);
+  st.ref.assign(kScratch, 0.f);
+  st.out.assign(kScratch, 0.f);
+  spa_log_info(self->log, "spa-aec-dtln: model %d, rate %u, rec %u ch, play %u ch, out %u ch",
+               cfg.model, st.rate, st.rec_ch, st.play_ch, st.out_ch);
   return 0;
 }
 
@@ -81,23 +107,19 @@ int impl_init(void* object, const struct spa_dict* args, const struct spa_audio_
 int impl_run(void* object, const float* rec[], const float* play[], float* out[], uint32_t n) {
   auto* self = static_cast<Impl*>(object);
   State& st = *self->st;
-  if (st.probe_rec && st.probed < uint64_t(st.rate) * 20) {
-    for (uint32_t off = 0; off < n; off += 4096) {
-      const uint32_t m = std::min<uint32_t>(4096, n - off);
-      for (uint32_t i = 0; i < m; ++i) {
-        float r = 0.f, p = 0.f;
-        for (uint32_t c = 0; c < st.rec_ch; ++c) r += rec[c][off + i];
-        for (uint32_t c = 0; c < st.play_ch; ++c) p += play[c][off + i];
-        st.mono_rec[i] = r / float(st.rec_ch);
-        st.mono_play[i] = p / float(st.play_ch);
-      }
-      std::fwrite(st.mono_rec.data(), sizeof(float), m, st.probe_rec);
-      std::fwrite(st.mono_play.data(), sizeof(float), m, st.probe_play);
+  if (!st.proc) return -EIO;
+  for (uint32_t off = 0; off < n; off += kScratch) {
+    const uint32_t m = std::min(kScratch, n - off);
+    for (uint32_t i = 0; i < m; ++i) {
+      float r = 0.f, p = 0.f;
+      for (uint32_t c = 0; c < st.rec_ch; ++c) r += rec[c][off + i];
+      for (uint32_t c = 0; c < st.play_ch; ++c) p += play[c][off + i];
+      st.mic[i] = r / float(st.rec_ch);
+      st.ref[i] = p / float(st.play_ch);
     }
-    st.probed += n;
+    st.proc->process(st.mic.data(), st.ref.data(), st.out.data(), m);
+    for (uint32_t c = 0; c < st.out_ch; ++c) std::memcpy(out[c] + off, st.out.data(), m * sizeof(float));
   }
-  for (uint32_t c = 0; c < st.out_ch; ++c)
-    std::memcpy(out[c], rec[c < st.rec_ch ? c : 0], n * sizeof(float));
   return 0;
 }
 
@@ -131,21 +153,20 @@ int impl_get_interface(struct spa_handle* handle, const char* type, void** inter
 int impl_clear(struct spa_handle* handle) {
   auto* self = reinterpret_cast<Impl*>(handle);
   if (self->st) {
-    if (self->st->probe_rec) std::fclose(self->st->probe_rec);
-    if (self->st->probe_play) std::fclose(self->st->probe_play);
+    if (self->st->proc)
+      spa_log_info(self->log, "spa-aec-dtln: closing, %llu overrun hops, %llu underrun samples",
+                   (unsigned long long)self->st->proc->overruns(),
+                   (unsigned long long)self->st->proc->underruns());
     delete self->st;
     self->st = nullptr;
   }
   return 0;
 }
 
-size_t impl_get_size(const struct spa_handle_factory*, const struct spa_dict*) {
-  return sizeof(Impl);
-}
+size_t impl_get_size(const struct spa_handle_factory*, const struct spa_dict*) { return sizeof(Impl); }
 
 int impl_init_handle(const struct spa_handle_factory*, struct spa_handle* handle,
-                     const struct spa_dict*, const struct spa_support* support,
-                     uint32_t n_support) {
+                     const struct spa_dict*, const struct spa_support* support, uint32_t n_support) {
   auto* self = reinterpret_cast<Impl*>(handle);
   self->handle.version = SPA_VERSION_HANDLE;
   self->handle.get_interface = impl_get_interface;
@@ -156,14 +177,13 @@ int impl_init_handle(const struct spa_handle_factory*, struct spa_handle* handle
                                        &impl_aec, self);
   self->aec.name = "dtln";
   self->aec.info = nullptr;
-  self->aec.latency = "1024/48000";
+  // Model hop latency 24 ms plus ~23 ms processor buffering (measured): 2256 samples at 48 kHz.
+  self->aec.latency = "2256/48000";
   self->st = new (std::nothrow) State();
   return self->st ? 0 : -ENOMEM;
 }
 
-const struct spa_interface_info impl_interfaces[] = {
-    {SPA_TYPE_INTERFACE_AUDIO_AEC},
-};
+const struct spa_interface_info impl_interfaces[] = {{SPA_TYPE_INTERFACE_AUDIO_AEC}};
 
 int impl_enum_interface_info(const struct spa_handle_factory*, const struct spa_interface_info** info,
                              uint32_t* index) {

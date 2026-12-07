@@ -12,6 +12,7 @@ core_sources = files(
   'src/fft.cpp',
   'src/resampler.cpp',
   'src/delay.cpp',
+  'src/config.cpp',
   'src/processor.cpp',
 )
 core = static_library('dtln_core', core_sources,
@@ -29,14 +30,19 @@ endif
 
 subdir('tests')
 
+fs = import('fs')
 spa = dependency('libspa-0.2', required: get_option('plugin'))
-if spa.found()
+if spa.found() and ort.found()
   spa_plugindir = spa.get_variable(pkgconfig: 'plugindir',
     default_value: get_option('prefix') / get_option('libdir') / 'spa-0.2')
   shared_module('spa-aec-dtln', 'src/aec_plugin.cpp',
     name_prefix: 'lib',
-    dependencies: [core_dep, spa],
+    dependencies: [engine_dep, spa],
     gnu_symbol_visibility: 'hidden',
     install: true,
     install_dir: spa_plugindir / 'aec')
+  if fs.is_dir('models')
+    install_subdir('models', install_dir: get_option('datadir') / 'spa-aec-dtln',
+      exclude_directories: ['tflite'], strip_directory: false)
+  endif
 endif
