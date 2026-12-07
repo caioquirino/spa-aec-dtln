@@ -12,7 +12,8 @@ constexpr double kHopBudgetMs = 1000.0 * double(HopProcessor::kHop) / double(kEn
 }  // namespace
 
 AecProcessor::AecProcessor(unsigned rate, std::unique_ptr<HopProcessor> hop, const Options& opt)
-    : rate_(rate), hop_(std::move(hop)), opt_(opt), down_mic_(rate, kEngineRate),
+    : hop_(std::move(hop)), overrun_budget_ms_(opt.overrun_budget_ms),
+      max_delay_samples_(size_t(kEngineRate / 1000) * size_t(opt.max_delay_ms)), down_mic_(rate, kEngineRate),
       down_ref_(rate, kEngineRate), up_(kEngineRate, rate),
       tracker_(int(kEngineRate / 1000 * size_t(opt.max_delay_ms))),
       ref_delay_(size_t(kEngineRate / 1000 * size_t(opt.max_delay_ms))), mic_pass_(kModelLatency),
@@ -21,7 +22,9 @@ AecProcessor::AecProcessor(unsigned rate, std::unique_ptr<HopProcessor> hop, con
   tmp_a_.reserve(1 << 16);
   tmp_b_.reserve(1 << 16);
   tmp_c_.reserve(1 << 16);
-  if (opt.fixed_delay_ms >= 0) fixed_delay_samples_ = int(kEngineRate / 1000) * opt.fixed_delay_ms;
+  if (opt.fixed_delay_ms >= 0)
+    fixed_delay_samples_ = int(std::min(size_t(kEngineRate / 1000) * size_t(opt.fixed_delay_ms),
+                                        max_delay_samples_));
   // Prime the output so a steady stream of callbacks never underruns.
   const size_t prime = size_t(std::llround(1024.0 * double(rate) / 48000.0));
   std::vector<float> zeros(prime, 0.f);
@@ -45,13 +48,14 @@ void AecProcessor::process_chunk(const float* mic, const float* ref, float* out,
 
   const size_t hop = HopProcessor::kHop;
   while (mic16_.size() >= hop && ref16_.size() >= hop) {
-    tracker_.push(mic16_.data(), ref16_.data(), hop);
+    if (fixed_delay_samples_ < 0) tracker_.push(mic16_.data(), ref16_.data(), hop);
     const int lag = delay_samples16k();
     ref_delay_.process(ref16_.data(), aligned_.data(), hop, size_t(lag));
     // Keep the bypass path time-aligned with the model's own latency.
     mic_pass_.process(mic16_.data(), passthru_.data(), hop, kModelLatency);
 
-    if (debt_ms_ > 2.0 * kHopBudgetMs) {
+    if (overrun_budget_ms_ > 0.0 && debt_ms_ > overrun_budget_ms_) {
+      // Note: after bypassed hops the engine's windows/state are stale on recovery (accepted).
       // Falling behind real time: skip inference for this hop and give the debt time to drain.
       std::copy(passthru_.begin(), passthru_.end(), hop_out_.begin());
       debt_ms_ -= kHopBudgetMs;

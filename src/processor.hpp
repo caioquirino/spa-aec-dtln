@@ -18,6 +18,8 @@ class AecProcessor {
   struct Options {
     int fixed_delay_ms = -1;  // -1: estimate automatically
     int max_delay_ms = 200;
+    // Bypass hops once inference time debt exceeds this many ms; <= 0 disables the bypass.
+    double overrun_budget_ms = 16.0;
   };
   AecProcessor(unsigned rate, std::unique_ptr<HopProcessor> hop, const Options& opt);
   void process(const float* mic, const float* ref, float* out, size_t n);
@@ -28,9 +30,9 @@ class AecProcessor {
  private:
   void process_chunk(const float* mic, const float* ref, float* out, size_t n);
 
-  unsigned rate_;
   std::unique_ptr<HopProcessor> hop_;
-  Options opt_;
+  double overrun_budget_ms_;
+  size_t max_delay_samples_;
   Resampler down_mic_, down_ref_, up_;
   DelayTracker tracker_;
   RefDelay ref_delay_, mic_pass_;

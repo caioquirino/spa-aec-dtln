@@ -26,6 +26,20 @@ struct SlowHop : dtln::HopProcessor {
   }
 };
 
+// Uses the reference: output = mic - 0.5 * ref.
+struct RefHop : dtln::HopProcessor {
+  void process_hop(const float* mic, const float* ref, float* out) override {
+    for (size_t i = 0; i < kHop; ++i) out[i] = mic[i] - 0.5f * ref[i];
+  }
+};
+
+// Timing must never influence results in determinism tests.
+dtln::AecProcessor::Options no_bypass() {
+  dtln::AecProcessor::Options o;
+  o.overrun_budget_ms = 0.0;
+  return o;
+}
+
 std::vector<float> noise(size_t n, unsigned seed, float amp = 0.3f) {
   std::mt19937 rng(seed);
   std::normal_distribution<float> d(0.f, amp);
@@ -35,15 +49,17 @@ std::vector<float> noise(size_t n, unsigned seed, float amp = 0.3f) {
 }
 
 std::vector<float> run_chunked(unsigned rate, const std::vector<float>& mic,
-                               const std::vector<float>& ref, size_t chunk0) {
-  dtln::AecProcessor p(rate, std::make_unique<IdentityHop>(), {});
+                               const std::vector<float>& ref, size_t chunk0, bool use_ref = false) {
+  std::unique_ptr<dtln::HopProcessor> h;
+  if (use_ref) h = std::make_unique<RefHop>(); else h = std::make_unique<IdentityHop>();
+  dtln::AecProcessor p(rate, std::move(h), no_bypass());
   std::vector<float> out(mic.size());
   size_t pos = 0, chunk = chunk0;
   while (pos < mic.size()) {
     size_t n = std::min(chunk, mic.size() - pos);
     p.process(mic.data() + pos, ref.data() + pos, out.data() + pos, n);
     pos += n;
-    if (chunk0 != 480) chunk = chunk * 7 % 1500 + 1;
+    if (chunk0 != 480 && chunk0 != 10000) chunk = chunk * 7 % 1500 + 1;
   }
   return out;
 }
@@ -65,13 +81,46 @@ int main() {
     }
   }
 
+  // 1b. Echo with a real delay (tracker locks mid-run), hop uses ref, includes a 10000 chunk.
+  {
+    const size_t n = rate * 5;
+    auto ref = noise(n, 11);
+    auto mic = noise(n, 12, 0.02f);
+    for (size_t i = 2400; i < n; ++i) mic[i] += ref[i - 2400];
+    auto a = run_chunked(rate, mic, ref, 1024, true);
+    auto b = run_chunked(rate, mic, ref, 1, true);
+    auto c = run_chunked(rate, mic, ref, 333, true);
+    auto d = run_chunked(rate, mic, ref, 480, true);
+    auto e = run_chunked(rate, mic, ref, 10000, true);
+    for (size_t i = 0; i < a.size(); ++i) {
+      CHECK(a[i] == b[i]);
+      CHECK(a[i] == c[i]);
+      CHECK(a[i] == d[i]);
+      CHECK(a[i] == e[i]);
+    }
+  }
+
+  // 1c. Other graph rates: invariance and no steady-state underruns with 10 ms callbacks.
+  for (unsigned r : {44100u, 8000u, 192000u}) {
+    const size_t n = size_t(r) * 4;
+    auto mic = noise(n, 21), ref = noise(n, 22);
+    auto a = run_chunked(r, mic, ref, 1024, true);
+    auto b = run_chunked(r, mic, ref, 333, true);
+    for (size_t i = 0; i < a.size(); ++i) CHECK(a[i] == b[i]);
+    dtln::AecProcessor p(r, std::make_unique<IdentityHop>(), no_bypass());
+    std::vector<float> out(n);
+    const size_t cb = r / 100;
+    for (size_t pos = 0; pos + cb <= n; pos += cb) p.process(&mic[pos], &ref[pos], &out[pos], cb);
+    CHECK(p.underruns() == 0);
+  }
+
   // 2. A 1 kHz tone passes through with unity gain once the pipeline is primed, and the
   //    steady state never underruns with 10 ms callbacks.
   {
     std::vector<float> mic(rate * 2), ref(rate * 2, 0.f), out(rate * 2);
     for (size_t i = 0; i < mic.size(); ++i)
       mic[i] = float(0.5 * std::sin(2.0 * M_PI * 1000.0 * double(i) / rate));
-    dtln::AecProcessor p(rate, std::make_unique<IdentityHop>(), {});
+    dtln::AecProcessor p(rate, std::make_unique<IdentityHop>(), no_bypass());
     for (size_t pos = 0; pos + 480 <= mic.size(); pos += 480)
       p.process(&mic[pos], &ref[pos], &out[pos], 480);
     double s = 0;
