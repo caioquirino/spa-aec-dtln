@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+# Set SPA_AEC_DTLN_BUNDLED_ORT to an extracted official onnxruntime-linux-* tarball to build the
+# "bundled ONNX Runtime" variant (for distros without a system libonnxruntime-dev).
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+MESON_EXTRA =
+ifneq ($(SPA_AEC_DTLN_BUNDLED_ORT),)
+MESON_EXTRA = -Dbundled_ort_dir=$(SPA_AEC_DTLN_BUNDLED_ORT)
+endif
+
+%:
+	dh $@ --buildsystem=meson
+
+override_dh_auto_configure:
+	dh_auto_configure -- $(MESON_EXTRA)
+
+ifneq ($(SPA_AEC_DTLN_BUNDLED_ORT),)
+override_dh_shlibdeps:
+	dh_shlibdeps -- --ignore-missing-info -l$(CURDIR)/debian/spa-aec-dtln/usr/lib/$(DEB_HOST_MULTIARCH)/spa-aec-dtln
+endif

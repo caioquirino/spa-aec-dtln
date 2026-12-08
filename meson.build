@@ -73,8 +73,8 @@ if spa.found() and ort.found()
       install_data(providers, install_dir: bundled_ort_libdir)
     endif
   endif
-  # The model weights have no clarified licence: they are never installed unless explicitly asked
-  # for (-Dinstall_models=true, needs a local ./models directory made by tools/convert_models.py).
+  # The converted DTLN-aec weights (see NOTICE) come from ./models, made by tools/convert_models.py.
+  # -Dinstall_models=false builds and installs without them.
   if get_option('install_models')
     if not fs.is_dir('models')
       error('install_models=true needs a models/ directory (run tools/convert_models.py)')
@@ -93,4 +93,4 @@ helper = configure_file(
 install_data(helper, install_dir: get_option('bindir'), install_mode: 'rwxr-xr-x')
 install_data('tools/convert_models.py', 'tools/requirements-convert.txt', install_dir: datadir_pkg)
 docdir_pkg = get_option('datadir') / 'doc' / 'spa-aec-dtln'
-install_data('docs/examples/echo-cancel.conf', 'README.md', 'LICENSE', install_dir: docdir_pkg)
+install_data('docs/examples/echo-cancel.conf', 'README.md', 'LICENSE', 'NOTICE', install_dir: docdir_pkg)

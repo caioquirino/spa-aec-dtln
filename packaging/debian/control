@@ -1,0 +1,23 @@
+Source: spa-aec-dtln
+Section: sound
+Priority: optional
+Maintainer: Caio Quirino <3126925+caioquirino@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), meson, g++, pkgconf | pkg-config,
+ libspa-0.2-dev, libonnxruntime-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/caioquirino/spa-aec-dtln
+Rules-Requires-Root: no
+
+Package: spa-aec-dtln
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, pipewire
+Recommends: python3-venv
+Suggests: uv
+Description: DTLN-aec neural echo cancellation backend for PipeWire
+ An SPA audio.aec plugin for libpipewire-module-echo-cancel that runs the
+ DTLN-aec neural echo canceller through ONNX Runtime.
+ .
+ The package includes the DTLN-aec pretrained models converted to ONNX
+ (no retraining) from https://github.com/breizhn/DTLN-aec by Nils L.
+ Westhausen and Bernd T. Meyer; see /usr/share/doc/spa-aec-dtln/NOTICE.
+ spa-aec-dtln-install-models can re-create them in the user directory.

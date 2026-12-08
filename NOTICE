@@ -1,0 +1,54 @@
+NOTICE - third-party model weights
+===================================
+
+The ONNX model files installed by this package (dtln_aec_128_1.onnx, dtln_aec_128_2.onnx,
+dtln_aec_256_1.onnx, dtln_aec_256_2.onnx, dtln_aec_512_1.onnx, dtln_aec_512_2.onnx) are
+format conversions (TFLite to ONNX, opset 17, with tf2onnx) of the pretrained DTLN-aec models by
+Nils L. Westhausen and Bernd T. Meyer. There was no retraining or modification of the weights.
+
+  Source:  https://github.com/breizhn/DTLN-aec
+  Commit:  9d24e128b4f409db18227b8babb343016625921f (pretrained_models/*.tflite, sha256 pinned in
+           tools/convert_models.py)
+
+The upstream repository states the following licence (LICENSE file at the commit above, quoted
+verbatim). Whether it also covers the pretrained weights and their redistribution as ONNX has been
+put to the upstream author and is not yet answered (docs/licence-question.md).
+
+-----BEGIN UPSTREAM LICENSE-----
+MIT License
+
+Copyright (c) 2020 Nils L. Westhausen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-----END UPSTREAM LICENSE-----
+
+Please cite (taken from the upstream README):
+
+@INPROCEEDINGS{westhausen21_dtln_aec,
+  author={Westhausen, Nils L. and Meyer, Bernd T.},
+  booktitle={ICASSP 2021 - 2021 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)},
+  title={{Acoustic Echo Cancellation with the Dual-Signal Transformation LSTM Network}},
+  year={2021},
+  volume={},
+  number={},
+  pages={7138-7142},
+  doi={10.1109/ICASSP39728.2021.9413510}
+}
+
+The spa-aec-dtln plugin code is separate and is under the MIT licence in the LICENSE file.

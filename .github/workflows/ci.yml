@@ -1,5 +1,7 @@
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   unit:
     runs-on: ubuntu-latest
@@ -8,4 +10,15 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y meson ninja-build g++ pkg-config
       - run: meson setup build -Dengine=disabled -Dplugin=disabled
       - run: ninja -C build
+      - run: meson test -C build --print-errorlogs
+  plugin:
+    # Builds the real plugin against ONNX Runtime and runs the unit tests; the engine test
+    # SKIPs without -Dtest_model_dir/-Dtest_golden_dir (golden vectors need TensorFlow).
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel meson pipewire onnxruntime
+      - uses: actions/checkout@v4
+      - run: meson setup build -Dinstall_models=false -Dplugin=enabled -Dengine=enabled
+      - run: meson compile -C build
       - run: meson test -C build --print-errorlogs

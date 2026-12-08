@@ -1,0 +1,203 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and upload artifacts only; do not create a GitHub Release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v=$(packaging/ci/version.sh)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match meson.build version $v" >&2; exit 1
+          fi
+      - name: Source tarball
+        run: |
+          mkdir dist
+          git archive --format=tar.gz --prefix=spa-aec-dtln-${{ steps.v.outputs.version }}/ \
+            -o dist/spa-aec-dtln-${{ steps.v.outputs.version }}.tar.gz HEAD
+      - name: Assert the tarball carries no model files
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools
+          packaging/ci/assert-no-weights.sh --expect-none dist/*.tar.gz
+          bsdtar -tf dist/*.tar.gz | grep -q '/NOTICE$'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  models:
+    # Downloads the pinned upstream TFLite models (sha256 verified by convert_models.py) and
+    # converts them to ONNX once; the packaging jobs reuse the result.
+    runs-on: ubuntu-latest
+    needs: source
+    steps:
+      - uses: actions/checkout@v4
+      - name: Convert
+        run: |
+          pip install --user uv
+          export PATH="$HOME/.local/bin:$PATH"
+          uv venv --python 3.12 .venv-convert
+          uv pip install --python .venv-convert/bin/python -r tools/requirements-convert.txt
+          .venv-convert/bin/python tools/convert_models.py --out models
+      - name: Pack the six ONNX files
+        run: |
+          ls models/*.onnx | wc -l | grep -qx 6
+          mkdir dist
+          tar --sort=name --owner=0 --group=0 --numeric-owner -czf \
+            dist/spa-aec-dtln-models-${{ needs.source.outputs.version }}.tar.gz models/*.onnx
+          tar -tzf dist/*.tar.gz
+      - name: Assert exactly the six expected models (no tflite/f32)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools
+          packaging/ci/assert-no-weights.sh dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: models
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  deb:
+    needs: [source, models]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:26.04', label: ubuntu26.04, variant: system }
+          - { image: 'debian:stable', label: debian13, variant: system }
+          - { image: 'ubuntu:24.04', label: ubuntu24.04, variant: bundled }
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          pkgs="build-essential debhelper meson pkgconf libspa-0.2-dev curl ca-certificates libarchive-tools"
+          [ "${{ matrix.variant }}" = system ] && pkgs="$pkgs libonnxruntime-dev"
+          apt-get install -y -qq $pkgs
+      - uses: actions/download-artifact@v4
+        with: { name: source, path: in }
+      - uses: actions/download-artifact@v4
+        with: { name: models, path: in }
+      - name: Build
+        run: |
+          v=${{ needs.source.outputs.version }}
+          tar -xzf in/spa-aec-dtln-$v.tar.gz -C in
+          MODELS_TARBALL=$PWD/in/spa-aec-dtln-models-$v.tar.gz \
+            in/spa-aec-dtln-$v/packaging/ci/build-deb.sh in/spa-aec-dtln-$v.tar.gz out \
+            ${{ matrix.label }} ${{ matrix.variant }}
+      - name: Assert contents (six ONNX models only, no tflite/f32)
+        run: in/spa-aec-dtln-${{ needs.source.outputs.version }}/packaging/ci/assert-no-weights.sh out/*.deb
+      - name: Show package
+        run: |
+          for f in out/*.deb; do dpkg-deb -I "$f"; dpkg-deb -c "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-${{ matrix.label }}
+          path: out/*.deb
+          if-no-files-found: error
+
+  rpm:
+    needs: [source, models]
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - run: dnf install -y meson gcc-c++ rpm-build pkgconf-pkg-config pipewire-devel onnxruntime-devel tar gzip bsdtar
+      - uses: actions/download-artifact@v4
+        with: { name: source, path: in }
+      - uses: actions/download-artifact@v4
+        with: { name: models, path: in }
+      - name: Build
+        run: |
+          v=${{ needs.source.outputs.version }}
+          tar -xzf in/spa-aec-dtln-$v.tar.gz -C in
+          in/spa-aec-dtln-$v/packaging/ci/build-rpm.sh in/spa-aec-dtln-$v.tar.gz \
+            in/spa-aec-dtln-models-$v.tar.gz out fedora
+      - name: Assert contents (six ONNX models only, no tflite/f32)
+        run: in/spa-aec-dtln-${{ needs.source.outputs.version }}/packaging/ci/assert-no-weights.sh out/*.rpm
+      - name: Show package
+        run: for f in out/*.rpm; do rpm -qip "$f"; rpm -qRp "$f"; rpm -qlp "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-fedora
+          path: out/*.rpm
+          if-no-files-found: error
+
+  arch:
+    needs: [source, models]
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel meson pipewire onnxruntime libarchive
+      - uses: actions/download-artifact@v4
+        with: { name: source, path: in }
+      - uses: actions/download-artifact@v4
+        with: { name: models, path: in }
+      - name: Build with makepkg (as a non-root user)
+        run: |
+          v=${{ needs.source.outputs.version }}
+          useradd -m builder
+          mkdir -p /home/builder/in && cp in/*.tar.gz /home/builder/in/
+          chown -R builder /home/builder
+          su builder -c "cd ~/in && tar -xzf spa-aec-dtln-$v.tar.gz && spa-aec-dtln-$v/packaging/ci/build-arch.sh spa-aec-dtln-$v.tar.gz spa-aec-dtln-models-$v.tar.gz ~/out"
+          mkdir out && cp /home/builder/out/*.pkg.tar.zst out/
+      - name: Assert contents (six ONNX models only, no tflite/f32)
+        run: /home/builder/in/spa-aec-dtln-${{ needs.source.outputs.version }}/packaging/ci/assert-no-weights.sh out/*.pkg.tar.zst
+      - name: Show package
+        run: |
+          for f in out/*.pkg.tar.zst; do bsdtar -xOf "$f" .PKGINFO; bsdtar -tf "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: out/*.pkg.tar.zst
+          if-no-files-found: error
+
+  checksums:
+    needs: [source, models, deb, rpm, arch]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, merge-multiple: true }
+      - run: |
+          cd all && ls -l && sha256sum * | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: all/SHA256SUMS
+
+  release:
+    needs: [source, checksums]
+    if: github.event_name == 'push' || inputs.dry_run == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, merge-multiple: true }
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v${{ needs.source.outputs.version }}"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes \
+            --notes "Packages for Debian/Ubuntu (.deb), Fedora (.rpm) and Arch (.pkg.tar.zst), the source tarball and SHA256SUMS. The packages include the DTLN-aec pretrained models converted to ONNX; see the NOTICE file and the README for attribution and the licence status." \
+            all/*

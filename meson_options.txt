@@ -6,7 +6,7 @@ option('test_model_dir', type: 'string', value: '',
        description: 'Directory with converted ONNX models, enables the golden test')
 option('test_golden_dir', type: 'string', value: '',
        description: 'Directory with golden vectors from tools/make_golden.py')
-option('install_models', type: 'boolean', value: false,
-       description: 'Install ./models/*.onnx (weights; licence unclear, never enable for distributed packages)')
+option('install_models', type: 'boolean', value: true,
+       description: 'Install ./models/*.onnx (converted DTLN-aec weights, see NOTICE) to <datadir>/spa-aec-dtln/models; needs a models/ dir from tools/convert_models.py. Use -Dinstall_models=false for a build without weights')
 option('bundled_ort_dir', type: 'string', value: '',
        description: 'Path of an extracted official onnxruntime-linux-* release tarball; links it and installs its .so into <libdir>/spa-aec-dtln (RPATH) instead of using the system libonnxruntime')

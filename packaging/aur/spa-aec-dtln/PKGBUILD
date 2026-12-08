@@ -1,0 +1,42 @@
+# Maintainer: Caio Quirino
+pkgname=spa-aec-dtln
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='DTLN-aec neural echo-cancel backend for PipeWire (module-echo-cancel)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/caioquirino/spa-aec-dtln'
+license=('MIT')
+depends=('pipewire' 'onnxruntime')
+makedepends=('meson' 'gcc')
+optdepends=('uv: lets spa-aec-dtln-install-models re-create the models in your home directory')
+options=('!debug')
+# Both files are attached to the GitHub Release by the release workflow: the source tarball and
+# the converted ONNX models (made once by the pipeline from the pinned upstream TFLite files).
+source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz" "$pkgname-models-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-models-$pkgver.tar.gz")
+sha256sums=('SKIP' 'SKIP')  # replace with `updpkgsums` once the release exists (docs/RELEASING.md)
+
+# NOTE: the models are format conversions of the DTLN-aec pretrained weights by Nils L. Westhausen
+# and Bernd T. Meyer (https://github.com/breizhn/DTLN-aec); see NOTICE. Their licence was put to
+# the upstream author and is unconfirmed (docs/licence-question.md).
+
+prepare() {
+  # models/*.onnx extracted from the second source; meson installs them from ./models
+  cp -r "$srcdir/models" "$pkgname-$pkgver/models"
+}
+
+build() {
+  arch-meson "$pkgname-$pkgver" build
+  meson compile -C build
+}
+
+check() {
+  # Unit tests only. The engine/golden test needs -Dtest_model_dir/-Dtest_golden_dir
+  # (golden vectors require TensorFlow), so it is SKIPped here.
+  meson test -C build --print-errorlogs
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  install -dm755 "$pkgdir/usr/share/licenses/$pkgname"
+  mv "$pkgdir/usr/share/doc/spa-aec-dtln/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

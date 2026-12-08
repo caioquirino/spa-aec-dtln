@@ -1,0 +1,51 @@
+# Maintainer: Caio Quirino
+pkgname=spa-aec-dtln-git
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc='DTLN-aec neural echo-cancel backend for PipeWire (module-echo-cancel), git version'
+arch=('x86_64' 'aarch64')
+url='https://github.com/caioquirino/spa-aec-dtln'
+license=('MIT')
+depends=('pipewire' 'onnxruntime')
+makedepends=('meson' 'gcc' 'git' 'uv')
+optdepends=('uv: lets spa-aec-dtln-install-models re-create the models in your home directory')
+provides=('spa-aec-dtln')
+conflicts=('spa-aec-dtln')
+options=('!debug')
+source=("git+$url.git")
+sha256sums=('SKIP')
+
+# NOTE: the DTLN-aec weights (Nils L. Westhausen and Bernd T. Meyer,
+# https://github.com/breizhn/DTLN-aec, see NOTICE) are downloaded from upstream at the pinned
+# commit (sha256 verified) and converted to ONNX in prepare(); their licence is unconfirmed
+# (docs/licence-question.md).
+
+pkgver() {
+  cd spa-aec-dtln
+  local v
+  v=$(sed -n "s/^  version: '\(.*\)',/\1/p" meson.build | head -n1)
+  printf '%s.r%s.g%s' "$v" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+prepare() {
+  cd spa-aec-dtln
+  uv venv --python 3.12 .venv-convert
+  uv pip install --python .venv-convert/bin/python -r tools/requirements-convert.txt
+  # Writes models/*.onnx, which meson installs.
+  .venv-convert/bin/python tools/convert_models.py
+}
+
+build() {
+  arch-meson spa-aec-dtln build
+  meson compile -C build
+}
+
+check() {
+  meson test -C build --print-errorlogs
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  install -dm755 "$pkgdir/usr/share/licenses/$pkgname"
+  mv "$pkgdir/usr/share/doc/spa-aec-dtln/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
