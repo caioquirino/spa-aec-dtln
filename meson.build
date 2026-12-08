@@ -91,7 +91,7 @@ helper = configure_file(
   output: 'spa-aec-dtln-install-models',
   configuration: {'DATADIR': get_option('prefix') / get_option('datadir')})
 install_data(helper, install_dir: get_option('bindir'), install_mode: 'rwxr-xr-x')
-install_data('tools/convert_models.py', 'tools/requirements-convert.txt', install_dir: datadir_pkg)
+install_data('tools/convert_models.py', 'tools/requirements-convert.txt', 'tools/requirements-convert.lock', install_dir: datadir_pkg)
 docdir_pkg = get_option('datadir') / 'doc' / 'spa-aec-dtln'
 install_data('docs/examples/echo-cancel.conf', 'README.md', 'LICENSE', 'NOTICE', install_dir: docdir_pkg)
 if bundled_ort != ''

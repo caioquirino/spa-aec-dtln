@@ -4,6 +4,7 @@ Release:        1%{?dist}
 Summary:        DTLN-aec neural echo-cancel backend for PipeWire
 License:        MIT
 URL:            https://github.com/caioquirino/spa-aec-dtln
+ExclusiveArch:  x86_64
 Source0:        %{name}-%{version}.tar.gz
 Source1:        %{name}-models-%{version}.tar.gz
 
@@ -42,7 +43,7 @@ tar -xzf %{SOURCE1}
 %files
 %license LICENSE NOTICE
 %{_bindir}/spa-aec-dtln-install-models
-%{_prefix}/lib*/spa-0.2/aec/libspa-aec-dtln.so
+%{_libdir}/spa-0.2/aec/libspa-aec-dtln.so
 %{_datadir}/spa-aec-dtln/
 %doc %{_docdir}/spa-aec-dtln/
 

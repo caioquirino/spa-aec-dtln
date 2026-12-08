@@ -100,7 +100,8 @@ bool find_model_dir(const std::string& explicit_dir, int model, const std::strin
     return false;
   }
   std::vector<std::string> dirs;
-  if (!xdg_data_home.empty())
+  // XDG Base Directory spec: a relative XDG_DATA_HOME is invalid and must be ignored.
+  if (!xdg_data_home.empty() && xdg_data_home[0] == '/')
     dirs.push_back(xdg_data_home + "/spa-aec-dtln/models");
   else if (!home.empty())
     dirs.push_back(home + "/.local/share/spa-aec-dtln/models");

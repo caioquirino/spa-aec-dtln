@@ -3,28 +3,32 @@
 ## Cut a release
 
 1. Make sure `meson.build` `version`, `packaging/rpm/spa-aec-dtln.spec` `Version`,
-   `packaging/debian/changelog`, `CHANGELOG.md` and the `pkgver` in `packaging/aur/spa-aec-dtln/PKGBUILD`
-   all carry the new version, and the changes are merged to `main`.
-2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`. The tag must equal `v<meson version>`
-   or the pipeline fails in its first job.
-3. `.github/workflows/release.yml` runs and, if every job is green, creates the GitHub Release with
-   generated notes and all assets.
+   `packaging/debian/changelog` and the `pkgver` in `packaging/aur/spa-aec-dtln/PKGBUILD` carry the
+   new version (the first job checks all of them plus a `## [<version>]` heading in
+   `CHANGELOG.md`), and set the release date in that CHANGELOG heading (it stays `Unreleased`
+   until then). The changes must be merged to `main`.
+2. Tag the commit on `main` and push the tag: `git tag v0.1.0 && git push origin v0.1.0`. The tag
+   must equal `v<meson version>` and its commit must be an ancestor of `origin/main`, or the
+   pipeline fails in its first job.
+3. `.github/workflows/release.yml` runs and, if every job is green, creates a DRAFT GitHub Release
+   with generated notes and all assets (`gh release create --verify-tag --draft`). Review the
+   assets and publish the draft by hand.
 
-A dry run (build and upload workflow artifacts, no Release): Actions > release > Run workflow with
-`dry_run` left on (default). Note that GitHub only offers `workflow_dispatch` for workflows that
-exist on the default branch.
+Only pushed tags publish. A dry run (build and upload workflow artifacts, never a Release): Actions
+> release > Run workflow (`workflow_dispatch`, available once the workflow is on the default
+branch).
 
 ## What the pipeline does
 
 | job | what |
 |---|---|
 | `source` | checks tag == version, `git archive` source tarball (must contain no model files, must contain `NOTICE`) |
-| `models` | once per run: isolated Python 3.12 venv, `tools/convert_models.py` (pinned upstream commit + sha256 verification) and packs the six ONNX files as `spa-aec-dtln-models-<ver>.tar.gz` |
-| `deb` | Ubuntu 26.04 and Debian 13 (system ONNX Runtime), Ubuntu 24.04 (bundled official ONNX Runtime 1.32.0, pinned sha256, because 24.04 has no system package), built with `dpkg-buildpackage` from `packaging/debian` |
+| `models` | once per run: isolated Python 3.12 venv from the hash-pinned `tools/requirements-convert.lock` (pinned uv), `tools/convert_models.py` (pinned upstream commit + sha256 verification), a smoke test that loads each ONNX file and checks its input/output layout and packs the six ONNX files as `spa-aec-dtln-models-<ver>.tar.gz` |
+| `deb` | Ubuntu 26.04 and Debian 13 (`debian:trixie`; system ONNX Runtime), Ubuntu 24.04 (bundled official ONNX Runtime 1.32.0, pinned sha256, because 24.04 has no system package), built with `dpkg-buildpackage` from `packaging/debian` |
 | `rpm` | Fedora latest, `rpmbuild` with `packaging/rpm/spa-aec-dtln.spec`, system `onnxruntime` |
 | `arch` | `makepkg` in an Arch container with `packaging/aur/spa-aec-dtln/PKGBUILD` using local sources |
 | `checksums` | `SHA256SUMS` over all assets |
-| `release` | tag pushes (or non-dry `workflow_dispatch`) only; `contents: write` at job level; `gh release create` |
+| `release` | pushed `v*` tags only; `contents: write` at job level; `gh release create --verify-tag --draft` |
 
 Every packaging job asserts that the package contains exactly the six expected `dtln_aec_*.onnx`
 files and no `.tflite`/`.f32`. All packages are x86_64 (arm64 runners are not used).
@@ -45,7 +49,7 @@ Then, in a clone of `ssh://aur@aur.archlinux.org/<pkgname>.git`, copy `PKGBUILD`
 commit and push. `spa-aec-dtln` downloads the source and models tarballs from the GitHub Release
 (the repository must be public for that); `spa-aec-dtln-git` converts the models locally in
 `prepare()` (needs `uv`). To update, bump `pkgver`, reset `pkgrel=1`, rerun `updpkgsums` and
-regenerate `.SRCINFO`. The committed `.SRCINFO` files describe the recipes with `SKIP` checksums.
+regenerate `.SRCINFO`. The converter requirements lock (`tools/requirements-convert.lock`) is regenerated with `uv pip compile --python-version 3.12 --generate-hashes tools/requirements-convert.txt -o tools/requirements-convert.lock`. The committed `.SRCINFO` files describe the recipes with `SKIP` checksums.
 
 ## Weights licence (unresolved)
 
@@ -62,4 +66,5 @@ licence of the weights themselves is unconfirmed. See `docs/licence-question.md`
    `spa-aec-dtln-install-models`.
 3. Delete the release assets that contain models (packages and `spa-aec-dtln-models-*`), and
    publish a corrected release.
-4. Yank the AUR packages (request deletion or push a version without the models).
+4. Delete the workflow-run artifacts that contain models (Actions > the run > delete artifacts, or `gh api -X DELETE repos/<owner>/<repo>/actions/artifacts/<id>`), since they stay downloadable until they expire.
+5. Yank the AUR packages (request deletion or push a version without the models).

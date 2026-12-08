@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y meson ninja-build g++ pkg-config
       - run: meson setup build -Dengine=disabled -Dplugin=disabled
       - run: ninja -C build
@@ -19,6 +21,8 @@ jobs:
     steps:
       - run: pacman -Syu --noconfirm --needed base-devel meson pipewire onnxruntime
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: meson setup build -Dinstall_models=false -Dplugin=enabled -Dengine=enabled
       - run: meson compile -C build
       - run: meson test -C build --print-errorlogs

@@ -3,7 +3,27 @@ Upstream-Name: spa-aec-dtln
 Source: https://github.com/caioquirino/spa-aec-dtln
 
 Files: *
-Copyright: Caio Quirino
+Copyright: 2026 Caio Quirino
+License: MIT
+
+Files: src/dtln_engine.cpp tools/make_golden.py
+Copyright: 2026 Caio Quirino
+ 2020 Nils L. Westhausen
+Comment: Derived from the DTLN-aec inference procedure, https://github.com/breizhn/DTLN-aec
+License: MIT
+
+Files: models/*
+Copyright: 2020 Nils L. Westhausen
+ Bernd T. Meyer
+Comment: Format conversions (TFLite to ONNX, no retraining) of the DTLN-aec pretrained models,
+ https://github.com/breizhn/DTLN-aec; the licence of the weights is unconfirmed, see
+ /usr/share/doc/spa-aec-dtln/NOTICE.
+License: MIT
+
+Files: onnxruntime-linux-*/*
+Copyright: Microsoft Corporation
+Comment: Bundled ONNX Runtime, unmodified official release (only in the bundled-ORT variant);
+ see /usr/share/doc/spa-aec-dtln/onnxruntime/.
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal

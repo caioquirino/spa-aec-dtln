@@ -2,15 +2,15 @@ name: release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: 'Build and upload artifacts only; do not create a GitHub Release'
-        type: boolean
-        default: true
+    branches: [release-pipeline]   # TEMPORARY: validation on the branch (remove in the last commit)
+  workflow_dispatch:   # dry run only: builds and uploads workflow artifacts, never publishes
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   source:
@@ -19,18 +19,37 @@ jobs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: v
         run: |
           v=$(packaging/ci/version.sh)
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "bad version '$v'" >&2; exit 1; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
-            echo "tag ${GITHUB_REF_NAME} does not match meson.build version $v" >&2; exit 1
+          fail=0
+          check() { # description, command that must succeed
+            if ! eval "$2"; then echo "version mismatch: $1 is not $v" >&2; fail=1; fi
+          }
+          check "packaging/debian/changelog" "head -1 packaging/debian/changelog | grep -qF 'spa-aec-dtln ($v)'"
+          check "packaging/rpm Version" "grep -qE '^Version:[[:space:]]+$v\$' packaging/rpm/spa-aec-dtln.spec"
+          check "AUR pkgver" "grep -qx 'pkgver=$v' packaging/aur/spa-aec-dtln/PKGBUILD"
+          check "CHANGELOG heading" "grep -qF '## [$v]' CHANGELOG.md"
+          [ "$fail" = 0 ] || exit 1
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$v" ]; then
+              echo "tag $GITHUB_REF_NAME does not match meson.build version $v" >&2; exit 1
+            fi
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+              || { echo "tagged commit is not on main" >&2; exit 1; }
           fi
       - name: Source tarball
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
           mkdir dist
-          git archive --format=tar.gz --prefix=spa-aec-dtln-${{ steps.v.outputs.version }}/ \
-            -o dist/spa-aec-dtln-${{ steps.v.outputs.version }}.tar.gz HEAD
+          git archive --format=tar.gz --prefix=spa-aec-dtln-$VERSION/ \
+            -o dist/spa-aec-dtln-$VERSION.tar.gz HEAD
       - name: Assert the tarball carries no model files
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools
@@ -49,19 +68,25 @@ jobs:
     needs: source
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Convert
         run: |
-          pip install --user uv
+          pip install --user uv==0.13.12
           export PATH="$HOME/.local/bin:$PATH"
           uv venv --python 3.12 .venv-convert
-          uv pip install --python .venv-convert/bin/python -r tools/requirements-convert.txt
+          uv pip install --python .venv-convert/bin/python --require-hashes -r tools/requirements-convert.lock
           .venv-convert/bin/python tools/convert_models.py --out models
+      - name: Smoke test the ONNX files (load with onnxruntime, check input/output layout)
+        run: .venv-convert/bin/python packaging/ci/smoke-models.py models
       - name: Pack the six ONNX files
+        env:
+          VERSION: ${{ needs.source.outputs.version }}
         run: |
           ls models/*.onnx | wc -l | grep -qx 6
           mkdir dist
           tar --sort=name --owner=0 --group=0 --numeric-owner -czf \
-            dist/spa-aec-dtln-models-${{ needs.source.outputs.version }}.tar.gz models/*.onnx NOTICE LICENSE
+            dist/spa-aec-dtln-models-$VERSION.tar.gz models/*.onnx NOTICE LICENSE
           tar -tzf dist/*.tar.gz
       - name: Assert exactly the six expected models (no tflite/f32)
         run: |
@@ -80,10 +105,14 @@ jobs:
       matrix:
         include:
           - { image: 'ubuntu:26.04', label: ubuntu26.04, variant: system }
-          - { image: 'debian:stable', label: debian13, variant: system }
+          - { image: 'debian:trixie', label: debian13, variant: system }
           - { image: 'ubuntu:24.04', label: ubuntu24.04, variant: bundled }
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+      LABEL: ${{ matrix.label }}
+      VARIANT: ${{ matrix.variant }}
     steps:
       - name: Install build dependencies
         env:
@@ -91,7 +120,7 @@ jobs:
         run: |
           apt-get update -qq
           pkgs="build-essential debhelper meson pkgconf libspa-0.2-dev curl ca-certificates libarchive-tools"
-          [ "${{ matrix.variant }}" = system ] && pkgs="$pkgs libonnxruntime-dev"
+          [ "$VARIANT" = system ] && pkgs="$pkgs libonnxruntime-dev"
           apt-get install -y -qq $pkgs
       - uses: actions/download-artifact@v4
         with: { name: source, path: in }
@@ -99,13 +128,12 @@ jobs:
         with: { name: models, path: in }
       - name: Build
         run: |
-          v=${{ needs.source.outputs.version }}
-          tar -xzf in/spa-aec-dtln-$v.tar.gz -C in
-          MODELS_TARBALL=$PWD/in/spa-aec-dtln-models-$v.tar.gz \
-            in/spa-aec-dtln-$v/packaging/ci/build-deb.sh in/spa-aec-dtln-$v.tar.gz out \
-            ${{ matrix.label }} ${{ matrix.variant }}
-      - name: Assert contents (six ONNX models only, no tflite/f32)
-        run: in/spa-aec-dtln-${{ needs.source.outputs.version }}/packaging/ci/assert-no-weights.sh out/*.deb
+          tar -xzf in/spa-aec-dtln-$VERSION.tar.gz -C in
+          MODELS_TARBALL=$PWD/in/spa-aec-dtln-models-$VERSION.tar.gz \
+            in/spa-aec-dtln-$VERSION/packaging/ci/build-deb.sh in/spa-aec-dtln-$VERSION.tar.gz out \
+            "$LABEL" "$VARIANT"
+      - name: Assert contents (six ONNX models only, NOTICE/LICENSE, no tflite/f32)
+        run: in/spa-aec-dtln-$VERSION/packaging/ci/assert-no-weights.sh out/*.deb
       - name: Show package
         run: |
           for f in out/*.deb; do dpkg-deb -I "$f"; dpkg-deb -c "$f"; done
@@ -119,6 +147,8 @@ jobs:
     needs: [source, models]
     runs-on: ubuntu-latest
     container: fedora:latest
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
     steps:
       - run: dnf install -y meson gcc-c++ rpm-build pkgconf-pkg-config pipewire-devel onnxruntime-devel tar gzip bsdtar
       - uses: actions/download-artifact@v4
@@ -127,12 +157,11 @@ jobs:
         with: { name: models, path: in }
       - name: Build
         run: |
-          v=${{ needs.source.outputs.version }}
-          tar -xzf in/spa-aec-dtln-$v.tar.gz -C in
-          in/spa-aec-dtln-$v/packaging/ci/build-rpm.sh in/spa-aec-dtln-$v.tar.gz \
-            in/spa-aec-dtln-models-$v.tar.gz out fedora
-      - name: Assert contents (six ONNX models only, no tflite/f32)
-        run: in/spa-aec-dtln-${{ needs.source.outputs.version }}/packaging/ci/assert-no-weights.sh out/*.rpm
+          tar -xzf in/spa-aec-dtln-$VERSION.tar.gz -C in
+          in/spa-aec-dtln-$VERSION/packaging/ci/build-rpm.sh in/spa-aec-dtln-$VERSION.tar.gz \
+            in/spa-aec-dtln-models-$VERSION.tar.gz out
+      - name: Assert contents (six ONNX models only, NOTICE/LICENSE, no tflite/f32)
+        run: in/spa-aec-dtln-$VERSION/packaging/ci/assert-no-weights.sh out/*.rpm
       - name: Show package
         run: for f in out/*.rpm; do rpm -qip "$f"; rpm -qRp "$f"; rpm -qlp "$f"; done
       - uses: actions/upload-artifact@v4
@@ -145,6 +174,8 @@ jobs:
     needs: [source, models]
     runs-on: ubuntu-latest
     container: archlinux:latest
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
     steps:
       - run: pacman -Syu --noconfirm --needed base-devel meson pipewire onnxruntime libarchive
       - uses: actions/download-artifact@v4
@@ -153,14 +184,13 @@ jobs:
         with: { name: models, path: in }
       - name: Build with makepkg (as a non-root user)
         run: |
-          v=${{ needs.source.outputs.version }}
           useradd -m builder
           mkdir -p /home/builder/in && cp in/*.tar.gz /home/builder/in/
           chown -R builder /home/builder
-          su builder -c "cd ~/in && tar -xzf spa-aec-dtln-$v.tar.gz && spa-aec-dtln-$v/packaging/ci/build-arch.sh spa-aec-dtln-$v.tar.gz spa-aec-dtln-models-$v.tar.gz ~/out"
+          su builder -c "cd ~/in && tar -xzf spa-aec-dtln-$VERSION.tar.gz && spa-aec-dtln-$VERSION/packaging/ci/build-arch.sh spa-aec-dtln-$VERSION.tar.gz spa-aec-dtln-models-$VERSION.tar.gz ~/out"
           mkdir out && cp /home/builder/out/*.pkg.tar.zst out/
-      - name: Assert contents (six ONNX models only, no tflite/f32)
-        run: /home/builder/in/spa-aec-dtln-${{ needs.source.outputs.version }}/packaging/ci/assert-no-weights.sh out/*.pkg.tar.zst
+      - name: Assert contents (six ONNX models only, NOTICE/LICENSE, no tflite/f32)
+        run: /home/builder/in/spa-aec-dtln-$VERSION/packaging/ci/assert-no-weights.sh out/*.pkg.tar.zst
       - name: Show package
         run: |
           for f in out/*.pkg.tar.zst; do bsdtar -xOf "$f" .PKGINFO; bsdtar -tf "$f"; done
@@ -184,20 +214,22 @@ jobs:
           path: all/SHA256SUMS
 
   release:
+    # Only for pushed v* tags. Creates a DRAFT release; the maintainer reviews the assets and
+    # publishes it by hand. workflow_dispatch never publishes.
     needs: [source, checksums]
-    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with: { path: all, merge-multiple: true }
-      - name: Create the GitHub Release
+      - name: Create the draft GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag="v${{ needs.source.outputs.version }}"
-          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes \
-            --notes "Packages for Debian/Ubuntu (.deb), Fedora (.rpm) and Arch (.pkg.tar.zst), the source tarball and SHA256SUMS. The packages include the DTLN-aec pretrained models converted to ONNX; see the NOTICE file and the README for attribution and the licence status." \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --notes "Packages for Debian/Ubuntu (.deb), Fedora (.rpm) and Arch (.pkg.tar.zst), the source tarball, the converted models and SHA256SUMS. The packages include the DTLN-aec pretrained models converted to ONNX; see the NOTICE file and the README for attribution and the licence status." \
             all/*

@@ -11,7 +11,6 @@ Rules-Requires-Root: no
 Package: spa-aec-dtln
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}, pipewire
-Recommends: python3-venv
 Suggests: uv
 Description: DTLN-aec neural echo cancellation backend for PipeWire
  An SPA audio.aec plugin for libpipewire-module-echo-cancel that runs the

@@ -23,7 +23,7 @@ bool parse_config(const std::vector<std::pair<std::string, std::string>>& kv, Pl
 // Where the model files for `model` (128/256/512) live. A non-empty `explicit_dir` is used as is
 // and nothing else is searched. Otherwise the candidates are, in order,
 // <xdg_data_home>/spa-aec-dtln/models (or <home>/.local/share/spa-aec-dtln/models when
-// xdg_data_home is empty) and `default_dir`; the first holding both dtln_aec_<model>_1.onnx and
+// xdg_data_home is empty or not an absolute path) and `default_dir`; the first holding both dtln_aec_<model>_1.onnx and
 // _2.onnx wins. Returns false with `err` listing every directory tried. Meant to run at init only.
 bool find_model_dir(const std::string& explicit_dir, int model, const std::string& xdg_data_home,
                     const std::string& home, const std::string& default_dir, std::string& out,

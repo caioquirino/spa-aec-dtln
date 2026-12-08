@@ -72,6 +72,9 @@ int main() {
   // Without XDG_DATA_HOME, ~/.local/share is used.
   CHECK(!dtln::find_model_dir("", 512, "", home, sys, dir, err));
   CHECK(err.find(home_dir) != std::string::npos);
+  // A relative XDG_DATA_HOME is ignored in favour of $HOME/.local/share.
+  CHECK(!dtln::find_model_dir("", 512, "relative/xdg", home, sys, dir, err));
+  CHECK(err.find("relative/xdg") == std::string::npos && err.find(home_dir) != std::string::npos);
   // Only the system dir has the files.
   touch_models(sys, "512", true);
   CHECK(dtln::find_model_dir("", 512, xdg, home, sys, dir, err) && dir == sys);

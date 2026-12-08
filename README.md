@@ -74,12 +74,13 @@ Lookup order when `dtln.model_dir` is not set: `${XDG_DATA_HOME:-~/.local/share}
 then `<prefix>/share/spa-aec-dtln/models`; when it is set, only that directory is used. A failed
 lookup lists every directory tried.
 
-`spa-aec-dtln-install-models` re-creates the models in your user directory (no root; `--system`
-writes to the system directory with sudo; `--help` for details). It builds a temporary Python
+To refresh or override the shipped models, run `spa-aec-dtln-install-models`: it writes into your
+user directory (no root), which takes precedence over the packaged models (`--force` redoes
+existing files, `--sizes` limits the sizes, `--help` for details). It builds a temporary Python
 virtualenv (with `uv` if present, else `python3 -m venv`; TensorFlow needs Python 3.9-3.12, so
-`uv` is the easy path on newer distros), downloads the upstream files at a pinned commit, verifies
-their sha256, converts and installs them. Use it to override the shipped models or when you
-installed a package built with `-Dinstall_models=false`.
+`uv` is the easy path on newer distros) from hash-pinned requirements, downloads the upstream
+files at a pinned commit, verifies their sha256, converts and installs them. It is also the way to
+get models after installing a build made with `-Dinstall_models=false`.
 
 ## Configuration (`aec.args`)
 

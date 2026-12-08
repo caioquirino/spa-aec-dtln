@@ -4,7 +4,6 @@ pkgbase = spa-aec-dtln
 	pkgrel = 1
 	url = https://github.com/caioquirino/spa-aec-dtln
 	arch = x86_64
-	arch = aarch64
 	license = MIT
 	makedepends = meson
 	makedepends = gcc

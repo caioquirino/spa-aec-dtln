@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 - PipeWire `audio.aec` plugin (`libspa-aec-dtln`) running DTLN-aec (128/256/512) through ONNX Runtime,
   with automatic reference-to-mic delay tracking.
 - `spa-aec-dtln-install-models` helper to download (pinned commit, sha256 verified), convert and
-  install the models in the user or system directory.
+  install the models in the user directory.
 - Model lookup: `$XDG_DATA_HOME/spa-aec-dtln/models`, then the build-prefix default directory;
   `dtln.model_dir` overrides it exclusively; errors list every directory tried.
 - Packages and release pipeline: `.deb` (Ubuntu 26.04, Debian 13, Ubuntu 24.04 with bundled
