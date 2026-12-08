@@ -15,6 +15,6 @@ pkgbase = spa-aec-dtln-bin
 	options = !debug
 	options = !strip
 	source = spa-aec-dtln-0.1.0-1-x86_64.pkg.tar.zst::https://github.com/caioquirino/spa-aec-dtln/releases/download/v0.1.0/spa-aec-dtln-0.1.0-1-x86_64.pkg.tar.zst
-	sha256sums = SKIP
+	sha256sums = 444ee399ebdb45d1016a38869ea259a076cb0d1a0ef48add9424bbe22db85ffc
 
 pkgname = spa-aec-dtln-bin

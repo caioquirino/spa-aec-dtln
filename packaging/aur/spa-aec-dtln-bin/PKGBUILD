@@ -16,7 +16,7 @@ options=('!debug' '!strip')
 # and attaches it to the GitHub Release; this recipe repackages its files unchanged.
 source=("$_pkgname-$pkgver-1-x86_64.pkg.tar.zst::$url/releases/download/v$pkgver/$_pkgname-$pkgver-1-x86_64.pkg.tar.zst")
 noextract=("$_pkgname-$pkgver-1-x86_64.pkg.tar.zst")
-sha256sums=('SKIP')  # replace with `updpkgsums` once the release is published (docs/RELEASING.md)
+sha256sums=('444ee399ebdb45d1016a38869ea259a076cb0d1a0ef48add9424bbe22db85ffc')
 
 # NOTE: the bundled models are format conversions of the DTLN-aec pretrained weights by Nils L.
 # Westhausen and Bernd T. Meyer (https://github.com/breizhn/DTLN-aec); see NOTICE. Their licence is

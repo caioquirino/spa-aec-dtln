@@ -14,7 +14,8 @@ options=('!debug')
 # Both files are attached to the GitHub Release by the release workflow: the source tarball and
 # the converted ONNX models (made once by the pipeline from the pinned upstream TFLite files).
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz" "$pkgname-models-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-models-$pkgver.tar.gz")
-sha256sums=('SKIP' 'SKIP')  # replace with `updpkgsums` once the release exists (docs/RELEASING.md)
+sha256sums=('87b7fba8a14a53e6ddc1215d6d17a090aa5e906dd49baba104ddc513badac9a3'
+            '2bd862ef96cab11610ead9a17016f096ad4559a9829c140d5c4add8084ce460e')
 
 # NOTE: the models are format conversions of the DTLN-aec pretrained weights by Nils L. Westhausen
 # and Bernd T. Meyer (https://github.com/breizhn/DTLN-aec); see NOTICE. Their licence was put to
