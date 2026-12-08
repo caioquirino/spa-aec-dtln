@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare and cut a spa-aec-dtln release. Collects commits since the last tag, groups them into a Keep a Changelog entry, proposes the next semver version, bumps every versioned file (meson, deb, rpm, AUR, CHANGELOG), verifies, and drives tag, draft-release review and AUR steps. Use when the user says "release", "cut a release", "bump the version" or "prepare vX.Y.Z".
+description: Prepare and cut a spa-aec-dtln release. Collects commits since the last tag, groups them into a Keep a Changelog entry, proposes the next semver version, bumps every versioned file (meson, deb, rpm, AUR, CHANGELOG), verifies, and drives tag, draft or direct release and AUR steps. Use when the user says "release", "cut a release", "bump the version" or "prepare vX.Y.Z".
 ---
 
 # Release spa-aec-dtln
@@ -137,8 +137,16 @@ Once the release commit is on `origin/main` and CI on it is green:
 git fetch origin && git merge-base --is-ancestor HEAD origin/main && echo ok
 ```
 
-Ask: "Tag vV on <short sha> and push the tag? This starts the release pipeline and creates a DRAFT
-Release (nothing public until you publish it)." Only on a yes:
+Ask with AskUserQuestion, two questions in one call:
+
+1. "Tag vV on <short sha> and push the tag? This starts the release pipeline." (yes / no)
+2. "How should the GitHub Release end up?" — **Draft, review first (Recommended)**: stop at the
+   draft and publish only when told; or **Publish right away**: publish automatically once the
+   pipeline is green and the step 8 asset check passes.
+
+The workflow always creates the Release as a DRAFT (`--draft` in `release.yml`, a deliberate safety
+net); "publish right away" is done by this skill in step 8, never by changing the workflow. Only on
+a yes to question 1:
 
 ```bash
 git tag -a vV -m "vV" && git push origin vV
@@ -149,7 +157,7 @@ If a job fails, report which one and the cause (`gh run view <id> --log-failed`,
 secrets). Fix forward on `main`; deleting or moving a pushed tag needs the user's explicit
 approval.
 
-## 8. Review the draft, then publish (user's call)
+## 8. Review the draft, then publish
 
 ```bash
 gh release view vV --json isDraft,assets,body -q '{draft:.isDraft,assets:[.assets[].name],body:.body}'
@@ -158,7 +166,14 @@ gh release view vV --json isDraft,assets,body -q '{draft:.isDraft,assets:[.asset
 Check: draft is true; assets include the source tarball, `spa-aec-dtln-models-V.tar.gz`, `.deb` for
 Ubuntu 26.04 / Debian 13 / Ubuntu 24.04, the `.rpm`, the Arch `.pkg.tar.zst`, and `SHA256SUMS`.
 Offer to replace the generated notes with the CHANGELOG section (`gh release edit vV --notes-file
-<file>`). Publishing (`gh release edit vV --draft=false`) only after the user says so.
+<file>`).
+
+Then follow the choice made in step 7:
+- **Draft**: report the checks and stop; publish (`gh release edit vV --draft=false`) only after the
+  user says so.
+- **Publish right away**: if every check passes, replace the notes with the CHANGELOG section and
+  run `gh release edit vV --draft=false`. If any check fails, leave it a draft, report what is
+  missing and ask. The yes at step 7 covers publishing only when the checks pass.
 
 ## 9. AUR (after the release is published)
 
