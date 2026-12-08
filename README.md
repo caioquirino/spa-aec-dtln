@@ -5,21 +5,31 @@ canceller through ONNX Runtime. It is loaded by `libpipewire-module-echo-cancel`
 WebRTC engine, and is meant for calls where you talk while the other person is still talking
 (double talk) without your voice being damaged.
 
-## Use
-
-```
-context.modules = [
-  { name = libpipewire-module-echo-cancel
-    args = {
-      library.name = aec/libspa-aec-dtln
-      aec.args = { dtln.model = 512 }
-      # capture.props / source.props / sink.props / playback.props as usual
-    }
-  }
-]
-```
-
 ## Install
+
+### Packages (release assets)
+
+Download from the GitHub Releases page and install:
+
+| distro | file | ONNX Runtime |
+|---|---|---|
+| Ubuntu 26.04 LTS | `spa-aec-dtln_<ver>_ubuntu26.04_amd64.deb` | system (`libonnxruntime1.23`) |
+| Debian 13 | `spa-aec-dtln_<ver>_debian13_amd64.deb` | system (`libonnxruntime1.21`) |
+| Ubuntu 24.04 LTS | `spa-aec-dtln_<ver>_ubuntu24.04-bundled-ort_amd64.deb` | bundled official ONNX Runtime 1.32.0 (24.04 has no system package) |
+| Fedora | `spa-aec-dtln-<ver>-1.fc*.x86_64.rpm` | system (`onnxruntime`) |
+| Arch Linux | `spa-aec-dtln-<ver>-1-x86_64.pkg.tar.zst` | system (`onnxruntime`) |
+
+```
+sudo apt install ./spa-aec-dtln_*.deb     # Debian/Ubuntu
+sudo dnf install ./spa-aec-dtln-*.rpm     # Fedora
+sudo pacman -U spa-aec-dtln-*.pkg.tar.zst # Arch
+```
+
+Arch users can also build from the AUR recipes in `packaging/aur/` (`spa-aec-dtln` for releases,
+`spa-aec-dtln-git` for the development version, which converts the models locally in `prepare()`).
+All packages are x86_64 only for now.
+
+### From source
 
 ```
 uv venv --python 3.12 .venv-convert
@@ -30,7 +40,46 @@ meson compile -C build
 sudo meson install -C build
 ```
 
-Arch Linux: see `packaging/arch/PKGBUILD`. The default model directory is `<prefix>/share/spa-aec-dtln/models`.
+`-Dinstall_models=false` builds and installs without the models (the default installs `./models`
+to `<prefix>/share/spa-aec-dtln/models`). If your distro has no ONNX Runtime package, download the
+official tarball from <https://github.com/microsoft/onnxruntime/releases>, extract it and pass
+`-Dbundled_ort_dir=/path/to/onnxruntime-linux-x64-1.32.0`; its `.so` is installed to
+`<libdir>/spa-aec-dtln` and found through an RPATH (this is what the Ubuntu 24.04 package does).
+
+## Use
+
+Copy the example drop-in (installed as `/usr/share/doc/spa-aec-dtln/echo-cancel.conf`, also in
+`docs/examples/`) to `~/.config/pipewire/pipewire.conf.d/echo-cancel.conf` and restart PipeWire
+(`systemctl --user restart pipewire`):
+
+```
+context.modules = [
+  { name = libpipewire-module-echo-cancel
+    args = {
+      library.name = aec/libspa-aec-dtln
+      node.latency = 1024/48000
+      aec.args = { dtln.model = 512 }
+      # capture.props / source.props / sink.props / playback.props as usual
+    }
+  }
+]
+```
+
+## Models
+
+The packages include the six DTLN-aec models (128/256/512, two parts each) converted to ONNX from
+the upstream pretrained TFLite files; no retraining. They are by Nils L. Westhausen and Bernd T.
+Meyer, <https://github.com/breizhn/DTLN-aec> (see `NOTICE` for the licence text and citation).
+Lookup order when `dtln.model_dir` is not set: `${XDG_DATA_HOME:-~/.local/share}/spa-aec-dtln/models`,
+then `<prefix>/share/spa-aec-dtln/models`; when it is set, only that directory is used. A failed
+lookup lists every directory tried.
+
+`spa-aec-dtln-install-models` re-creates the models in your user directory (no root; `--system`
+writes to the system directory with sudo; `--help` for details). It builds a temporary Python
+virtualenv (with `uv` if present, else `python3 -m venv`; TensorFlow needs Python 3.9-3.12, so
+`uv` is the easy path on newer distros), downloads the upstream files at a pinned commit, verifies
+their sha256, converts and installs them. Use it to override the shipped models or when you
+installed a package built with `-Dinstall_models=false`.
 
 ## Configuration (`aec.args`)
 
@@ -39,7 +88,7 @@ Arch Linux: see `packaging/arch/PKGBUILD`. The default model directory is `<pref
 | `dtln.model` | `128`, `256`, `512` | `512` | model size (bigger = better, more CPU) |
 | `dtln.threads` | 1-64 | `1` | ONNX Runtime threads |
 | `dtln.delay_ms` | `auto` or 0-1000 | `auto` | reference-to-mic delay; `auto` tracks it at run time |
-| `dtln.model_dir` | path | `<prefix>/share/spa-aec-dtln/models` | where the `.onnx` files are |
+| `dtln.model_dir` | path | search (see Models) | the only directory used when set |
 | `dtln.provider` | `cpu` | `cpu` | execution provider (only CPU) |
 
 When unloading, the plugin logs `closing, N overrun hops, M underrun samples` at info level.
@@ -61,11 +110,13 @@ graph's block size.
 
 ## Licence of the model weights
 
-The code is MIT. The DTLN-aec weights are converted from the upstream pretrained TFLite files
-(<https://github.com/breizhn/DTLN-aec>), whose repository states MIT for the code; whether that
-covers the weights and their redistribution as ONNX is an open question
-(`docs/licence-question.md`). The models are therefore downloaded and converted by you at install
-time and not shipped in this repository.
+The plugin code is MIT (`LICENSE`). The converted models are derived from DTLN-aec by Nils L.
+Westhausen and Bernd T. Meyer, <https://github.com/breizhn/DTLN-aec>, whose repository states MIT
+for its code (reproduced in `NOTICE`, together with the citation). Whether that covers the
+pretrained weights and their redistribution as ONNX is not stated. The maintainer asked the
+upstream author on 2026-12-08 and has not had a reply yet; the models are shipped in the meantime
+at the maintainer's decision (`docs/licence-question.md`). If the author objects, the models will
+be removed from the packages.
 
 ## How it was validated
 

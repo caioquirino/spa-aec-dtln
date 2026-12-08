@@ -1,0 +1,22 @@
+pkgbase = spa-aec-dtln-git
+	pkgdesc = DTLN-aec neural echo-cancel backend for PipeWire (module-echo-cancel), git version
+	pkgver = 0.1.0.r0.g0000000
+	pkgrel = 1
+	url = https://github.com/caioquirino/spa-aec-dtln
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	makedepends = meson
+	makedepends = gcc
+	makedepends = git
+	makedepends = uv
+	depends = pipewire
+	depends = onnxruntime
+	optdepends = uv: lets spa-aec-dtln-install-models re-create the models in your home directory
+	provides = spa-aec-dtln
+	conflicts = spa-aec-dtln
+	options = !debug
+	source = git+https://github.com/caioquirino/spa-aec-dtln.git
+	sha256sums = SKIP
+
+pkgname = spa-aec-dtln-git

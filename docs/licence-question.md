@@ -1,4 +1,8 @@
-# Question for the DTLN-aec author (draft, not yet sent)
+# Question for the DTLN-aec author
+
+Status: asked on 2026-12-08, awaiting reply. The converted models are shipped in the meantime
+at the maintainer's decision (see `NOTICE` and `docs/RELEASING.md`, "If the upstream author
+objects").
 
 Repository: https://github.com/breizhn/DTLN-aec
 
