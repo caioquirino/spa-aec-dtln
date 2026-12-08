@@ -40,7 +40,7 @@ for f in "$@"; do
   fi
   if printf '%s\n' "$list" | grep -qE 'libonnxruntime\.so'; then
     for need in LICENSE ThirdPartyNotices.txt; do
-      printf '%s\n' "$list" | grep -qE "/onnxruntime/$need\$" || { echo "FAIL: $f bundles ONNX Runtime without its $need" >&2; status=1; }
+      printf '%s\n' "$list" | grep -qE "/onnxruntime/$need(\.gz)?\$" || { echo "FAIL: $f bundles ONNX Runtime without its $need" >&2; status=1; }
     done
     echo "note: $f bundles ONNX Runtime"
   fi
