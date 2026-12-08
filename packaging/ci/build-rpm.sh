@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# usage: build-rpm.sh <source-tarball> <models-tarball> <outdir> <label>
+# usage: build-rpm.sh <source-tarball> <models-tarball> <outdir> [label, unused]
 # Builds the binary .rpm with rpmbuild in a Fedora-like environment with build deps installed.
 set -euo pipefail
-tarball=$(readlink -f "$1"); models=$(readlink -f "$2"); out=$(readlink -f "$3"); label=$4
+tarball=$(readlink -f "$1"); models=$(readlink -f "$2"); out=$(readlink -f "$3"); label=${4:-}
 here=$(cd "$(dirname "$0")" && pwd)
 ver=$("$here/version.sh")
 top=$(mktemp -d)
@@ -13,6 +13,5 @@ tar -xzOf "$tarball" "spa-aec-dtln-$ver/packaging/rpm/spa-aec-dtln.spec" > "$top
 rpmbuild -bb --define "_topdir $top" "$top/SPECS/spa-aec-dtln.spec"
 mkdir -p "$out"
 for f in "$top"/RPMS/*/spa-aec-dtln-[0-9]*.rpm; do
-  b=$(basename "$f" .rpm)
-  cp "$f" "$out/${b}.${label}.rpm"
+  cp "$f" "$out/"
 done
