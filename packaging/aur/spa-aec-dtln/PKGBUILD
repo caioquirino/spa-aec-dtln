@@ -9,6 +9,7 @@ license=('MIT')
 depends=('pipewire' 'onnxruntime')
 makedepends=('meson' 'gcc')
 optdepends=('uv: lets spa-aec-dtln-install-models re-create the models in your home directory')
+conflicts=('spa-aec-dtln-git' 'spa-aec-dtln-bin')
 options=('!debug')
 # Both files are attached to the GitHub Release by the release workflow: the source tarball and
 # the converted ONNX models (made once by the pipeline from the pinned upstream TFLite files).

@@ -1,0 +1,29 @@
+# Maintainer: Caio Quirino
+pkgname=spa-aec-dtln-bin
+_pkgname=spa-aec-dtln
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='DTLN-aec neural echo-cancel backend for PipeWire (module-echo-cancel), prebuilt binary'
+arch=('x86_64')
+url='https://github.com/caioquirino/spa-aec-dtln'
+license=('MIT')
+depends=('pipewire' 'onnxruntime')
+optdepends=('uv: lets spa-aec-dtln-install-models re-create the models in your home directory')
+provides=("$_pkgname=$pkgver")
+conflicts=("$_pkgname" "$_pkgname-git")
+options=('!debug' '!strip')
+# The release workflow builds this package in an Arch container with packaging/aur/spa-aec-dtln
+# and attaches it to the GitHub Release; this recipe repackages its files unchanged.
+source=("$_pkgname-$pkgver-1-x86_64.pkg.tar.zst::$url/releases/download/v$pkgver/$_pkgname-$pkgver-1-x86_64.pkg.tar.zst")
+noextract=("$_pkgname-$pkgver-1-x86_64.pkg.tar.zst")
+sha256sums=('SKIP')  # replace with `updpkgsums` once the release is published (docs/RELEASING.md)
+
+# NOTE: the bundled models are format conversions of the DTLN-aec pretrained weights by Nils L.
+# Westhausen and Bernd T. Meyer (https://github.com/breizhn/DTLN-aec); see NOTICE. Their licence is
+# unconfirmed (docs/licence-question.md).
+
+package() {
+  bsdtar -xf "$srcdir/$_pkgname-$pkgver-1-x86_64.pkg.tar.zst" -C "$pkgdir" \
+    --exclude='.PKGINFO' --exclude='.BUILDINFO' --exclude='.MTREE' --exclude='.INSTALL' \
+    --exclude='.CHANGELOG'
+}

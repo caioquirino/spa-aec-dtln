@@ -14,6 +14,7 @@ pkgbase = spa-aec-dtln-git
 	optdepends = uv: lets spa-aec-dtln-install-models re-create the models in your home directory
 	provides = spa-aec-dtln
 	conflicts = spa-aec-dtln
+	conflicts = spa-aec-dtln-bin
 	options = !debug
 	source = git+https://github.com/caioquirino/spa-aec-dtln.git
 	sha256sums = SKIP

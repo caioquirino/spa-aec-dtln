@@ -90,6 +90,7 @@ list of skipped commits. Ask the user to confirm or override the version and wor
 | `packaging/rpm/spa-aec-dtln.spec` | `Version: V`, `Release: 1%{?dist}`, new `%changelog` entry on top: `* $(date +'%a %b %d %Y') Caio Quirino <3126925+caioquirino@users.noreply.github.com> - V-1` |
 | `packaging/aur/spa-aec-dtln/PKGBUILD` | `pkgver=V`, `pkgrel=1`; leave `sha256sums=('SKIP' 'SKIP')` (filled after the release exists) |
 | `packaging/aur/spa-aec-dtln/.SRCINFO` | regenerate: `(cd packaging/aur/spa-aec-dtln && makepkg --printsrcinfo > .SRCINFO)` (only if `makepkg` exists; otherwise bump `pkgver`/`source` lines by hand and say so) |
+| `packaging/aur/spa-aec-dtln-bin/PKGBUILD` | `pkgver=V`, `pkgrel=1`; `SKIP` checksum until published; regenerate `.SRCINFO` |
 | `packaging/aur/spa-aec-dtln-git/PKGBUILD` | no change (`pkgver()` computes it); only touch `.SRCINFO` if the recipe changed |
 
 If the release changes dependencies or install paths, also check `packaging/` recipes and README.

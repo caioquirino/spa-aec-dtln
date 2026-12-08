@@ -41,9 +41,16 @@ The recipes live in `packaging/aur/<pkgname>/`. After the release exists:
 cd packaging/aur/spa-aec-dtln
 updpkgsums                          # fills sha256sums for the source and the models tarball
 makepkg --printsrcinfo > .SRCINFO
+cd ../spa-aec-dtln-bin
+updpkgsums                          # checksum of the release's prebuilt .pkg.tar.zst
+makepkg --printsrcinfo > .SRCINFO
 cd ../spa-aec-dtln-git
 makepkg --printsrcinfo > .SRCINFO
 ```
+
+The release must be **published** first: draft assets are not downloadable, so `updpkgsums` fails.
+`spa-aec-dtln-bin` repackages the Arch package built by the `arch` job (bump `pkgver` only); the
+three AUR packages conflict with each other.
 
 Then, in a clone of `ssh://aur@aur.archlinux.org/<pkgname>.git`, copy `PKGBUILD` and `.SRCINFO`,
 commit and push. `spa-aec-dtln` downloads the source and models tarballs from the GitHub Release
