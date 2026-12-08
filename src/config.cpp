@@ -2,6 +2,7 @@
 
 #include <cerrno>
 #include <cstdlib>
+#include <fstream>
 
 namespace dtln {
 namespace {
@@ -75,6 +76,46 @@ bool map_layout(const StreamFormat& rec, const StreamFormat& out, const StreamFo
     return false;
   }
   return true;
+}
+
+}  // namespace dtln
+
+namespace dtln {
+
+bool find_model_dir(const std::string& explicit_dir, int model, const std::string& xdg_data_home,
+                    const std::string& home, const std::string& default_dir, std::string& out,
+                    std::string& err) {
+  const std::string stem = "dtln_aec_" + std::to_string(model);
+  auto complete = [&](const std::string& d) {
+    return bool(std::ifstream(d + "/" + stem + "_1.onnx")) &&
+           bool(std::ifstream(d + "/" + stem + "_2.onnx"));
+  };
+  if (!explicit_dir.empty()) {
+    if (complete(explicit_dir)) {
+      out = explicit_dir;
+      return true;
+    }
+    err = "model files " + stem + "_1.onnx and " + stem + "_2.onnx not found in dtln.model_dir " +
+          explicit_dir + " (run spa-aec-dtln-install-models to create them)";
+    return false;
+  }
+  std::vector<std::string> dirs;
+  if (!xdg_data_home.empty())
+    dirs.push_back(xdg_data_home + "/spa-aec-dtln/models");
+  else if (!home.empty())
+    dirs.push_back(home + "/.local/share/spa-aec-dtln/models");
+  if (!default_dir.empty()) dirs.push_back(default_dir);
+  for (const auto& d : dirs) {
+    if (complete(d)) {
+      out = d;
+      return true;
+    }
+  }
+  err = "model files " + stem + "_1.onnx and " + stem + "_2.onnx not found; directories tried: ";
+  for (size_t i = 0; i < dirs.size(); ++i) err += (i ? ", " : "") + dirs[i];
+  if (dirs.empty()) err += "(none)";
+  err += ". Run spa-aec-dtln-install-models to download and convert them";
+  return false;
 }
 
 }  // namespace dtln

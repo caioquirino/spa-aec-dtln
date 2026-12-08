@@ -23,7 +23,19 @@ core = static_library('dtln_core', core_sources,
 core_dep = declare_dependency(link_with: core, include_directories: inc,
   dependencies: threads)
 
-ort = dependency('libonnxruntime', required: get_option('engine'))
+bundled_ort = get_option('bundled_ort_dir')
+bundled_ort_libdir = get_option('libdir') / 'spa-aec-dtln'
+if bundled_ort != ''
+  # Fallback for distros without a system ONNX Runtime: link an official prebuilt release
+  # tarball (extracted, see docs/RELEASING.md) and install its shared library into a private
+  # directory that the plugin finds through an RPATH.
+  cxx = meson.get_compiler('cpp')
+  ort_lib = cxx.find_library('onnxruntime', dirs: [bundled_ort / 'lib'], required: get_option('engine'))
+  ort = declare_dependency(dependencies: ort_lib,
+    include_directories: include_directories(bundled_ort / 'include', is_system: true))
+else
+  ort = dependency('libonnxruntime', required: get_option('engine'))
+endif
 # The plugin needs the engine, so plugin=enabled implies ORT is mandatory.
 if get_option('plugin').enabled() and not ort.found()
   error('plugin=enabled requires libonnxruntime')
@@ -48,10 +60,37 @@ if spa.found() and ort.found()
     dependencies: [engine_dep, spa],
     gnu_symbol_visibility: 'hidden',
     install: true,
+    install_rpath: bundled_ort != '' ? get_option('prefix') / bundled_ort_libdir : '',
     link_args: ['-Wl,--exclude-libs,ALL'],
     install_dir: spa_plugindir / 'aec')
-  if fs.is_dir('models')
+  if bundled_ort != ''
+    # SONAME of the official tarball's library is libonnxruntime.so.1; install the real file under it.
+    ort_real = run_command('sh', '-c', 'readlink -f "$1"', 'sh', bundled_ort / 'lib' / 'libonnxruntime.so',
+      check: true).stdout().strip()
+    install_data(ort_real, rename: ['libonnxruntime.so.1'], install_dir: bundled_ort_libdir)
+    providers = bundled_ort / 'lib' / 'libonnxruntime_providers_shared.so'
+    if fs.exists(providers)
+      install_data(providers, install_dir: bundled_ort_libdir)
+    endif
+  endif
+  # The model weights have no clarified licence: they are never installed unless explicitly asked
+  # for (-Dinstall_models=true, needs a local ./models directory made by tools/convert_models.py).
+  if get_option('install_models')
+    if not fs.is_dir('models')
+      error('install_models=true needs a models/ directory (run tools/convert_models.py)')
+    endif
     install_subdir('models', install_dir: get_option('datadir') / 'spa-aec-dtln',
       exclude_directories: ['tflite'])
   endif
 endif
+
+# Model helper, its converter and the docs install with the plugin; they carry no weights.
+datadir_pkg = get_option('datadir') / 'spa-aec-dtln'
+helper = configure_file(
+  input: 'tools/spa-aec-dtln-install-models.in',
+  output: 'spa-aec-dtln-install-models',
+  configuration: {'DATADIR': get_option('prefix') / get_option('datadir')})
+install_data(helper, install_dir: get_option('bindir'), install_mode: 'rwxr-xr-x')
+install_data('tools/convert_models.py', 'tools/requirements-convert.txt', install_dir: datadir_pkg)
+docdir_pkg = get_option('datadir') / 'doc' / 'spa-aec-dtln'
+install_data('docs/examples/echo-cancel.conf', 'README.md', 'LICENSE', install_dir: docdir_pkg)

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <memory>
@@ -76,6 +77,17 @@ int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_
   st.rec_ch = lay.rec_ch;
   st.play_ch = lay.play_ch;
   st.out_ch = lay.out_ch;
+  {
+    const char* xdg = std::getenv("XDG_DATA_HOME");
+    const char* home = std::getenv("HOME");
+    std::string dir;
+    if (!dtln::find_model_dir(cfg.model_dir, cfg.model, xdg ? xdg : "", home ? home : "",
+                              DTLN_DEFAULT_MODEL_DIR, dir, err)) {
+      spa_log_error(self->log, "spa-aec-dtln: %s", err.c_str());
+      return -ENOENT;
+    }
+    cfg.model_dir = dir;
+  }
   try {
     dtln::DtlnEngine::Config ec;
     ec.model_dir = cfg.model_dir;

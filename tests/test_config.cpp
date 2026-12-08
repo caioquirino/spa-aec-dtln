@@ -1,4 +1,7 @@
+#include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -14,7 +17,7 @@ int main() {
   // Defaults.
   CHECK(dtln::parse_config({}, c, err));
   CHECK(c.model == 512 && c.threads == 1 && c.delay_ms == -1 && c.provider == "cpu");
-  CHECK(!c.model_dir.empty());
+  CHECK(c.model_dir.empty());
 
   // Valid values.
   c = {};
@@ -46,5 +49,45 @@ int main() {
   CHECK(!dtln::map_layout({48000, 1}, {48000, 1}, {44100, 2}, 64, l, err));
   CHECK(!dtln::map_layout({48000, 1}, {48000, 1}, {48000, 65}, 64, l, err));
   CHECK(!dtln::map_layout({4000, 1}, {4000, 1}, {4000, 1}, 64, l, err));
+
+  // Model directory search, on a temp tree.
+  char tmpl[] = "/tmp/dtln_cfg_XXXXXX";
+  const std::string root = mkdtemp(tmpl);
+  auto touch_models = [&](const std::string& d, const char* size, bool both) {
+    std::system(("mkdir -p '" + d + "'").c_str());
+    std::string b = d + "/dtln_aec_" + size;
+    std::FILE* f = std::fopen((b + "_1.onnx").c_str(), "w");
+    if (f) std::fclose(f);
+    if (both && (f = std::fopen((b + "_2.onnx").c_str(), "w"))) std::fclose(f);
+  };
+  const std::string xdg = root + "/xdg", home = root + "/home", sys = root + "/sys";
+  const std::string xdg_dir = xdg + "/spa-aec-dtln/models";
+  const std::string home_dir = home + "/.local/share/spa-aec-dtln/models";
+  std::string dir;
+  // Nothing anywhere: error lists every directory and names the helper.
+  CHECK(!dtln::find_model_dir("", 512, xdg, home, sys, dir, err));
+  CHECK(err.find(xdg_dir) != std::string::npos && err.find(sys) != std::string::npos);
+  CHECK(err.find("spa-aec-dtln-install-models") != std::string::npos);
+  CHECK(err.find(home_dir) == std::string::npos);  // XDG_DATA_HOME wins over $HOME
+  // Without XDG_DATA_HOME, ~/.local/share is used.
+  CHECK(!dtln::find_model_dir("", 512, "", home, sys, dir, err));
+  CHECK(err.find(home_dir) != std::string::npos);
+  // Only the system dir has the files.
+  touch_models(sys, "512", true);
+  CHECK(dtln::find_model_dir("", 512, xdg, home, sys, dir, err) && dir == sys);
+  // A half-populated user dir is skipped.
+  touch_models(xdg_dir, "512", false);
+  CHECK(dtln::find_model_dir("", 512, xdg, home, sys, dir, err) && dir == sys);
+  // A complete user dir wins; a different size is not satisfied by it.
+  touch_models(xdg_dir, "512", true);
+  CHECK(dtln::find_model_dir("", 512, xdg, home, sys, dir, err) && dir == xdg_dir);
+  CHECK(!dtln::find_model_dir("", 256, xdg, home, sys, dir, err));
+  // Explicit dir: used alone, never falls back.
+  CHECK(dtln::find_model_dir(sys, 512, xdg, home, sys, dir, err) && dir == sys);
+  const std::string empty = root + "/empty";
+  touch_models(empty, "128", true);
+  CHECK(!dtln::find_model_dir(empty, 512, xdg, home, sys, dir, err));
+  CHECK(err.find(empty) != std::string::npos && err.find(xdg_dir) == std::string::npos);
+  std::system(("rm -rf '" + root + "'").c_str());
   return 0;
 }

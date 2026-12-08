@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# spa-aec-dtln-install-models: download the upstream DTLN-aec models (pinned commit + sha256),
+# convert them to ONNX locally and install them where the spa-aec-dtln plugin looks for them.
+set -euo pipefail
+
+DATADIR='@DATADIR@'            # <prefix>/share, substituted at install time
+PKG_DIR="$DATADIR/spa-aec-dtln"
+SIZES=(128 256 512)
+
+usage() {
+  cat <<USAGE
+Usage: spa-aec-dtln-install-models [--system] [--force] [--sizes "128 256 512"] [--help]
+
+Downloads the upstream DTLN-aec pretrained models (pinned git commit, sha256 verified),
+converts them to ONNX in a temporary virtual environment and installs the six .onnx files.
+
+  (default)   install into \${XDG_DATA_HOME:-\$HOME/.local/share}/spa-aec-dtln/models (no root)
+  --system    install into $PKG_DIR/models using sudo
+  --force     reinstall even if the files are already present
+  --sizes S   space separated model sizes to install (default: "128 256 512")
+  --help      show this text
+
+Needs: bash and either 'uv' or python3 (3.9-3.12)
+with the venv module and pip. Roughly 1 GB of disk and several minutes are needed for the
+TensorFlow based conversion; the temporary environment is removed afterwards.
+
+The model weights are not shipped with the packages because their licence is not yet clarified
+upstream; they are fetched from https://github.com/breizhn/DTLN-aec by this helper.
+USAGE
+}
+
+die() { echo "spa-aec-dtln-install-models: error: $*" >&2; exit 1; }
+info() { echo "spa-aec-dtln-install-models: $*" >&2; }
+
+system=0; force=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --system) system=1 ;;
+    --force) force=1 ;;
+    --sizes) [ $# -ge 2 ] || die "--sizes needs a value"; read -r -a SIZES <<<"$2"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; die "unknown option: $1" ;;
+  esac
+  shift
+done
+for s in "${SIZES[@]}"; do
+  case "$s" in 128|256|512) ;; *) die "invalid model size '$s' (use 128, 256 or 512)" ;; esac
+done
+
+if [ "$system" = 1 ]; then
+  dest="$PKG_DIR/models"
+else
+  dest="${XDG_DATA_HOME:-${HOME:-}/.local/share}/spa-aec-dtln/models"
+  [ -n "${XDG_DATA_HOME:-${HOME:-}}" ] || die "neither XDG_DATA_HOME nor HOME is set"
+fi
+
+complete() {
+  local s p
+  for s in "${SIZES[@]}"; do for p in 1 2; do
+    [ -s "$dest/dtln_aec_${s}_${p}.onnx" ] || return 1
+  done; done
+}
+if [ "$force" = 0 ] && complete; then
+  info "models for sizes ${SIZES[*]} already present in $dest (use --force to redo)"
+  exit 0
+fi
+
+converter=""
+here="$(dirname "$(readlink -f "$0")")"
+for c in "$PKG_DIR/convert_models.py" "$here/../share/spa-aec-dtln/convert_models.py" \
+         "$here/convert_models.py" "$here/../tools/convert_models.py"; do
+  [ -f "$c" ] && { converter="$c"; break; }
+done
+[ -n "$converter" ] || die "convert_models.py not found (looked in $PKG_DIR); reinstall the package"
+reqs="$(dirname "$converter")/requirements-convert.txt"
+[ -f "$reqs" ] || die "requirements-convert.txt not found next to $converter"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/spa-aec-dtln-models.XXXXXX")" || die "cannot create a temporary directory"
+trap 'rm -rf "$work"' EXIT
+
+if command -v uv >/dev/null 2>&1; then
+  info "creating a Python 3.12 environment with uv"
+  uv venv --quiet --python 3.12 "$work/venv" || die "uv could not create a Python 3.12 environment"
+  uv pip install --quiet --python "$work/venv/bin/python" -r "$reqs" || die "installing the converter requirements failed"
+else
+  command -v python3 >/dev/null 2>&1 || die "neither uv nor python3 found; install one of them"
+  python3 - <<'PY' || die "TensorFlow (needed for the conversion) supports Python 3.9-3.12 only; install uv or a python3.12 and retry"
+import sys
+sys.exit(0 if (3, 9) <= sys.version_info[:2] <= (3, 12) else 1)
+PY
+  info "creating a virtual environment with python3 -m venv"
+  python3 -m venv "$work/venv" || die "python3 -m venv failed (install the python3-venv package)"
+  "$work/venv/bin/python" -m pip install --quiet --upgrade pip || die "pip upgrade failed"
+  "$work/venv/bin/python" -m pip install --quiet -r "$reqs" || die "installing the converter requirements failed"
+fi
+
+info "downloading, verifying and converting (this takes a while)"
+"$work/venv/bin/python" "$converter" --out "$work/models" --sizes "${SIZES[@]}" \
+  || die "download or conversion failed"
+
+stage="$work/stage"; mkdir -p "$stage"
+for s in "${SIZES[@]}"; do for p in 1 2; do
+  f="dtln_aec_${s}_${p}.onnx"
+  [ -s "$work/models/$f" ] || die "conversion did not produce $f"
+  cp "$work/models/$f" "$stage/$f"
+done; done
+
+if [ "$system" = 1 ]; then
+  info "installing into $dest with sudo"
+  sudo install -d -m 755 "$dest" || die "cannot create $dest"
+  sudo install -m 644 "$stage"/*.onnx "$dest/" || die "cannot write to $dest"
+else
+  mkdir -p "$dest" || die "cannot create $dest"
+  install -m 644 "$stage"/*.onnx "$dest/" || die "cannot write to $dest"
+fi
+info "installed ${SIZES[*]} into $dest"
+info "restart PipeWire to pick them up: systemctl --user restart pipewire"
