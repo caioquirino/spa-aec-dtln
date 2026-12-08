@@ -40,7 +40,7 @@ tar -xzf %{SOURCE1}
 %meson_install
 
 %files
-%license LICENSE
+%license LICENSE NOTICE
 %{_bindir}/spa-aec-dtln-install-models
 %{_prefix}/lib*/spa-0.2/aec/libspa-aec-dtln.so
 %{_datadir}/spa-aec-dtln/

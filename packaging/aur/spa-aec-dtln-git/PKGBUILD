@@ -47,5 +47,6 @@ check() {
 package() {
   meson install -C build --destdir "$pkgdir"
   install -dm755 "$pkgdir/usr/share/licenses/$pkgname"
-  mv "$pkgdir/usr/share/doc/spa-aec-dtln/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  mv "$pkgdir/usr/share/doc/spa-aec-dtln/LICENSE" "$pkgdir/usr/share/doc/spa-aec-dtln/NOTICE" \
+    "$pkgdir/usr/share/licenses/$pkgname/"
 }

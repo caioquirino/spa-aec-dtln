@@ -3,6 +3,9 @@
 # usage: assert-no-weights.sh [--expect-models|--expect-none] <file>...
 #   --expect-models (default for packages): exactly the six converted ONNX files, nothing else
 #   --expect-none (source tarball): no model files at all
+# Packages/tarballs that contain .onnx files must also carry NOTICE and LICENSE, a package that
+# bundles libonnxruntime must carry ONNX Runtime's LICENSE and ThirdPartyNotices.txt, and the
+# metadata licence must say MIT (deb/rpm/arch).
 # In every mode any *.tflite / *.f32 or an unexpected *.onnx fails.
 set -euo pipefail
 mode=models
@@ -28,9 +31,25 @@ for f in "$@"; do
   else
     if [ "$names" = "$expected" ] && [ "$count" = 6 ]; then
       echo "ok: $f contains exactly the six expected ONNX models and no .tflite/.f32"
+      for need in NOTICE LICENSE; do
+        printf '%s\n' "$list" | grep -qE "(^|/)$need\$" || { echo "FAIL: $f has .onnx files but no $need" >&2; status=1; }
+      done
     else
       echo "FAIL: $f onnx files differ from the expected six: found: $(echo $names)" >&2; status=1
     fi
   fi
+  if printf '%s\n' "$list" | grep -qE 'libonnxruntime\.so'; then
+    for need in LICENSE ThirdPartyNotices.txt; do
+      printf '%s\n' "$list" | grep -qE "/onnxruntime/$need\$" || { echo "FAIL: $f bundles ONNX Runtime without its $need" >&2; status=1; }
+    done
+    echo "note: $f bundles ONNX Runtime"
+  fi
+  case "$f" in
+    *.rpm) lic=$(rpm -qp --qf '%{LICENSE}' "$f") ;;
+    *.deb) lic=$(dpkg-deb --fsys-tarfile "$f" | tar -xOf - ./usr/share/doc/spa-aec-dtln/copyright 2>/dev/null | grep -m1 '^License:' | sed 's/^License: *//') ;;
+    *.pkg.tar.*) lic=$(bsdtar -xOf "$f" .PKGINFO | sed -n 's/^license = //p' | head -1) ;;
+    *) lic=MIT ;;
+  esac
+  [ "$lic" = MIT ] && echo "ok: $f licence metadata: MIT" || { echo "FAIL: $f licence metadata is '$lic', expected MIT" >&2; status=1; }
 done
 exit $status

@@ -51,4 +51,13 @@ Please cite (taken from the upstream README):
   doi={10.1109/ICASSP39728.2021.9413510}
 }
 
+Parts of the plugin (the DTLN-aec inference procedure in src/dtln_engine.cpp and
+tools/make_golden.py) are derived from DTLN-aec, Copyright (c) 2020 Nils L. Westhausen (MIT, text
+above).
+
+Bundled ONNX Runtime: the package variant built with -Dbundled_ort_dir (currently the Ubuntu 24.04
+.deb) also contains Microsoft ONNX Runtime (MIT licence), taken unmodified from the official
+release tarball; its LICENSE and ThirdPartyNotices.txt are installed in the onnxruntime/
+subdirectory next to this file.
+
 The spa-aec-dtln plugin code is separate and is under the MIT licence in the LICENSE file.
