@@ -2,6 +2,7 @@ name: release
 on:
   push:
     tags: ['v*']
+    branches: [release-pipeline]   # TEMPORARY: dry-run on the branch before merge (remove after)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -185,7 +186,7 @@ jobs:
 
   release:
     needs: [source, checksums]
-    if: github.event_name == 'push' || inputs.dry_run == false
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)
     runs-on: ubuntu-latest
     permissions:
       contents: write
