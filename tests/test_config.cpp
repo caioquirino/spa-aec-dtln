@@ -25,6 +25,13 @@ int main() {
                             {"dtln.model_dir", "/x"}, {"dtln.provider", "cpu"}}, c, err));
   CHECK(c.model == 256 && c.threads == 2 && c.delay_ms == 45 && c.model_dir == "/x");
 
+  // GPU providers and device id.
+  for (const char* prov : {"auto", "cuda", "tensorrt", "openvino"}) {
+    c = {};
+    CHECK(dtln::parse_config({{"dtln.provider", prov}, {"dtln.device_id", "1"}}, c, err));
+    CHECK(c.provider == prov && c.device_id == 1);
+  }
+
   // "auto" delay and foreign keys are accepted.
   c = {};
   CHECK(dtln::parse_config({{"dtln.delay_ms", "auto"}, {"webrtc.gain_control", "false"}}, c, err));
@@ -33,7 +40,7 @@ int main() {
   // Rejections carry a message naming the key.
   for (const KV& bad : {KV{{"dtln.model", "300"}}, KV{{"dtln.threads", "0"}},
                         KV{{"dtln.delay_ms", "-5"}}, KV{{"dtln.delay_ms", "abc"}},
-                        KV{{"dtln.provider", "rocm"}}, KV{{"dtln.nonsense", "1"}}}) {
+                        KV{{"dtln.provider", "rocm"}}, KV{{"dtln.device_id", "-1"}}, KV{{"dtln.nonsense", "1"}}}) {
     c = {};
     err.clear();
     CHECK(!dtln::parse_config(bad, c, err));

@@ -171,12 +171,20 @@ golden tests need ONNX Runtime and the converted models, and run locally.
 
 ## Execution provider
 
-CPU only in v1. A GPU is a poor fit for this workload: the model is small, runs
+CPU by default. A GPU is a poor fit for this workload: the model is small, runs
 once per 8 ms hop at batch size 1, the LSTM does not parallelise, GPU
 synchronisation is not real-time safe on the audio thread, and keeping an
 iGPU awake costs power. The NPU is the sensible accelerator in principle but
-Linux support for it is not mature enough to depend on. The `dtln.provider`
-option exists so an NPU backend can be added later without a redesign.
+Linux support for it is not mature enough to depend on.
+
+`dtln.provider` (`cpu`, `auto`, `cuda`, `tensorrt`, `openvino`) selects an ONNX
+Runtime execution provider anyway, so it can be tried and measured. An explicit
+provider that fails to load fails init; only `auto` (CUDA, then CPU) falls back.
+Measured on an RTX 5080 with `onnxruntime-cuda` 1.32, DTLN 512, per hop: CPU
+mean 401 us, CUDA mean 384 us (p99 484 vs 524 us) against an 8000 us budget, with
+output matching to 8e-7 relative RMS. So CUDA gives no speedup here and the
+default stays `cpu`. `tests/test_provider.cpp` reproduces this
+(`DTLN_BENCH=1`, `-Dtest_providers=cuda`).
 
 ## Risks and open items
 

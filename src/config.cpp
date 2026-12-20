@@ -43,11 +43,17 @@ bool parse_config(const std::vector<std::pair<std::string, std::string>>& kv, Pl
     } else if (k == "dtln.model_dir") {
       out.model_dir = v;
     } else if (k == "dtln.provider") {
-      if (v != "cpu") {
-        err = "dtln.provider only supports 'cpu' in this version (got '" + v + "')";
+      if (v != "cpu" && v != "auto" && v != "cuda" && v != "tensorrt" && v != "openvino") {
+        err = "dtln.provider must be cpu, auto, cuda, tensorrt or openvino (got '" + v + "')";
         return false;
       }
       out.provider = v;
+    } else if (k == "dtln.device_id") {
+      if (!to_int(v, n) || n < 0 || n > 63) {
+        err = "dtln.device_id must be an integer from 0 to 63 (got '" + v + "')";
+        return false;
+      }
+      out.device_id = int(n);
     } else if (k.rfind("dtln.", 0) == 0) {
       err = "unknown option " + k;
       return false;

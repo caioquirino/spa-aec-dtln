@@ -129,6 +129,45 @@ struct DtlnEngine::Impl {
   }
 
   uint64_t errors = 0;
+  std::string provider_used = "cpu";
+
+  // Append one execution provider to `opts`. "cpu" is ONNX Runtime's built-in default.
+  void append_provider(const std::string& name, int device_id) {
+    try {
+      if (name == "cpu") return;
+      if (name == "cuda") {
+        Ort::CUDAProviderOptions o;
+        o.Update({{"device_id", std::to_string(device_id)}});
+        opts.AppendExecutionProvider_CUDA_V2(*o);
+      } else if (name == "tensorrt") {
+        Ort::TensorRTProviderOptions o;
+        o.Update({{"device_id", std::to_string(device_id)}});
+        opts.AppendExecutionProvider_TensorRT_V2(*o);
+      } else if (name == "openvino") {
+        opts.AppendExecutionProvider("OpenVINO", {{"device_type", "GPU"}});
+      } else {
+        throw std::runtime_error("unknown provider");
+      }
+    } catch (const std::exception& e) {
+      throw std::runtime_error("spa-aec-dtln: execution provider '" + name +
+                               "' is not available (" + e.what() + ")");
+    }
+  }
+
+  // (Re)build the sessions for one provider.
+  void setup(const DtlnEngine::Config& cfg, const std::string& provider) {
+    opts = Ort::SessionOptions();
+    opts.SetIntraOpNumThreads(std::max(1, cfg.threads));
+    opts.SetInterOpNumThreads(1);
+    opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
+    opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+    opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
+    append_provider(provider, cfg.device_id);
+    const std::string base = cfg.model_dir + "/dtln_aec_" + std::to_string(cfg.model_size);
+    load(h1, base + "_1.onnx", mag.data(), lpb_mag.data(), mask.data(), kBins, kBins);
+    load(h2, base + "_2.onnx", est.data(), lpb_buf.data(), res2.data(), kBlock, kBlock);
+    provider_used = provider;
+  }
 };
 
 static const DtlnEngine::Config& validated(const DtlnEngine::Config& cfg) {
@@ -138,15 +177,17 @@ static const DtlnEngine::Config& validated(const DtlnEngine::Config& cfg) {
 }
 
 DtlnEngine::DtlnEngine(const Config& cfg) : p_((validated(cfg), std::make_unique<Impl>())) {
-  p_->opts.SetIntraOpNumThreads(std::max(1, cfg.threads));
-  p_->opts.SetInterOpNumThreads(1);
-  p_->opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
-  p_->opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-  p_->opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
-  const std::string base = cfg.model_dir + "/dtln_aec_" + std::to_string(cfg.model_size);
-  Impl& p = *p_;
-  p.load(p.h1, base + "_1.onnx", p.mag.data(), p.lpb_mag.data(), p.mask.data(), kBins, kBins);
-  p.load(p.h2, base + "_2.onnx", p.est.data(), p.lpb_buf.data(), p.res2.data(), kBlock, kBlock);
+  const std::vector<std::string> chain =
+      cfg.provider == "auto" ? std::vector<std::string>{"cuda", "cpu"}
+                             : std::vector<std::string>{cfg.provider};
+  for (size_t i = 0; i < chain.size(); ++i) {
+    try {
+      p_->setup(cfg, chain[i]);
+      return;
+    } catch (const std::exception&) {
+      if (i + 1 == chain.size()) throw;  // out of candidates: report the last failure
+    }
+  }
 }
 
 DtlnEngine::~DtlnEngine() = default;
@@ -158,6 +199,8 @@ void DtlnEngine::reset() {
 }
 
 uint64_t DtlnEngine::errors() const { return p_->errors; }
+
+const std::string& DtlnEngine::provider() const { return p_->provider_used; }
 
 void DtlnEngine::process_hop(const float* mic, const float* ref, float* out) {
   Impl& p = *p_;

@@ -88,14 +88,19 @@ int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_
     }
     cfg.model_dir = dir;
   }
+  std::string provider_used;
   try {
     dtln::DtlnEngine::Config ec;
     ec.model_dir = cfg.model_dir;
     ec.model_size = cfg.model;
     ec.threads = cfg.threads;
+    ec.provider = cfg.provider;
+    ec.device_id = cfg.device_id;
     dtln::AecProcessor::Options po;
     po.fixed_delay_ms = cfg.delay_ms;
-    st.proc = std::make_unique<dtln::AecProcessor>(st.rate, std::make_unique<dtln::DtlnEngine>(ec), po);
+    auto engine = std::make_unique<dtln::DtlnEngine>(ec);
+    provider_used = engine->provider();
+    st.proc = std::make_unique<dtln::AecProcessor>(st.rate, std::move(engine), po);
   } catch (const std::bad_alloc&) {
     spa_log_error(self->log, "spa-aec-dtln: out of memory");
     return -ENOMEM;
@@ -106,8 +111,8 @@ int init2_body(void* object, const struct spa_dict* args, struct spa_audio_info_
   st.mic.assign(kScratch, 0.f);
   st.ref.assign(kScratch, 0.f);
   st.out.assign(kScratch, 0.f);
-  spa_log_info(self->log, "spa-aec-dtln: model %d, rate %u, rec %u ch, play %u ch, out %u ch",
-               cfg.model, st.rate, st.rec_ch, st.play_ch, st.out_ch);
+  spa_log_info(self->log, "spa-aec-dtln: model %d on %s, rate %u, rec %u ch, play %u ch, out %u ch",
+               cfg.model, provider_used.c_str(), st.rate, st.rec_ch, st.play_ch, st.out_ch);
   return 0;
 }
 

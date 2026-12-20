@@ -10,3 +10,5 @@ option('install_models', type: 'boolean', value: true,
        description: 'Install ./models/*.onnx (converted DTLN-aec weights, see NOTICE) to <datadir>/spa-aec-dtln/models; needs a models/ dir from tools/convert_models.py. Use -Dinstall_models=false for a build without weights')
 option('bundled_ort_dir', type: 'string', value: '',
        description: 'Path of an extracted official onnxruntime-linux-* release tarball; links it and installs its .so into <libdir>/spa-aec-dtln (RPATH) instead of using the system libonnxruntime')
+option('test_providers', type: 'string', value: '',
+       description: 'Space-separated GPU providers (cuda, tensorrt) the provider test must load and check against CPU')

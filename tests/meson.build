@@ -11,4 +11,8 @@ if ort.found()
   test('engine', engine_test,
     env: {'DTLN_MODEL_DIR': get_option('test_model_dir'),
           'DTLN_GOLDEN_DIR': get_option('test_golden_dir')})
+  provider_test = executable('test_provider', 'test_provider.cpp', dependencies: engine_dep)
+  test('provider', provider_test,
+    env: {'DTLN_MODEL_DIR': get_option('test_model_dir'),
+          'DTLN_TEST_PROVIDERS': get_option('test_providers')})
 endif

@@ -90,7 +90,8 @@ get models after installing a build made with `-Dinstall_models=false`.
 | `dtln.threads` | 1-64 | `1` | ONNX Runtime threads |
 | `dtln.delay_ms` | `auto` or 0-1000 | `auto` | reference-to-mic delay; `auto` tracks it at run time |
 | `dtln.model_dir` | path | search (see Models) | the only directory used when set |
-| `dtln.provider` | `cpu` | `cpu` | execution provider (only CPU) |
+| `dtln.provider` | `cpu`, `auto`, `cuda`, `tensorrt`, `openvino` | `cpu` | ONNX Runtime execution provider. `auto` tries CUDA and falls back to CPU; any other value fails to start if that provider cannot load. The ONNX Runtime build must include it (e.g. `onnxruntime-cuda`). Check the info log line to see which one is in use |
+| `dtln.device_id` | 0-63 | `0` | GPU index for `cuda` / `tensorrt` |
 
 When unloading, the plugin logs `closing, N overrun hops, M underrun samples` at info level.
 

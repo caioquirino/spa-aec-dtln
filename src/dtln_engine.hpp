@@ -18,6 +18,10 @@ class DtlnEngine : public HopProcessor {
     std::string model_dir = DTLN_DEFAULT_MODEL_DIR;
     int model_size = 512;  // 128, 256 or 512
     int threads = 1;
+    // Execution provider: "cpu", "cuda", "tensorrt", "openvino" or "auto" (CUDA if it loads,
+    // else CPU). An explicit provider that cannot be set up throws; only "auto" falls back.
+    std::string provider = "cpu";
+    int device_id = 0;  // GPU index for cuda / tensorrt
   };
   explicit DtlnEngine(const Config& cfg);  // throws std::runtime_error
   ~DtlnEngine() override;
@@ -25,6 +29,8 @@ class DtlnEngine : public HopProcessor {
   void reset();
   // Number of hops whose ONNX Runtime call failed (those hops output silence).
   uint64_t errors() const;
+  // The provider actually in use ("cpu", "cuda", ...); differs from the request only for "auto".
+  const std::string& provider() const;
 
  private:
   struct Impl;

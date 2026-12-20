@@ -14,7 +14,8 @@ struct PluginConfig {
   int threads = 1;
   int delay_ms = -1;  // -1 = estimate automatically
   std::string model_dir;  // empty = search the standard locations (see find_model_dir)
-  std::string provider = "cpu";
+  std::string provider = "cpu";  // cpu | cuda | tensorrt | openvino | auto
+  int device_id = 0;             // GPU index for cuda / tensorrt
 };
 
 bool parse_config(const std::vector<std::pair<std::string, std::string>>& kv, PluginConfig& out,
