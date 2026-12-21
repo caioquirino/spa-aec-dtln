@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = onnxruntime
+Target = onnxruntime-*
+
+[Action]
+Description = Checking spa-aec-dtln against the installed ONNX Runtime...
+When = PostTransaction
+Exec = /usr/bin/spa-aec-dtln-check-ort

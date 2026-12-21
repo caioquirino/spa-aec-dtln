@@ -7,7 +7,8 @@ pkgdesc='DTLN-aec neural echo-cancel backend for PipeWire (module-echo-cancel), 
 arch=('x86_64')
 url='https://github.com/caioquirino/spa-aec-dtln'
 license=('MIT')
-depends=('pipewire' 'onnxruntime')
+# Must match the range in packaging/aur/spa-aec-dtln/PKGBUILD (the binary is linked to it).
+depends=('pipewire' 'onnxruntime>=1.32' 'onnxruntime<1.33')
 optdepends=('uv: lets spa-aec-dtln-install-models re-create the models in your home directory')
 provides=("$_pkgname=$pkgver")
 conflicts=("$_pkgname" "$_pkgname-git")

@@ -55,6 +55,7 @@ Copy the example drop-in (installed as `/usr/share/doc/spa-aec-dtln/echo-cancel.
 ```
 context.modules = [
   { name = libpipewire-module-echo-cancel
+    flags = [ nofail ]   # keep PipeWire running if the plugin cannot load
     args = {
       library.name = aec/libspa-aec-dtln
       node.latency = 1024/48000
@@ -64,6 +65,18 @@ context.modules = [
   }
 ]
 ```
+
+## ONNX Runtime upgrades
+
+ONNX Runtime versions its symbols per release, so a plugin built against 1.29 cannot load once the
+system library is 1.32. Without `flags = [ nofail ]` this makes PipeWire itself fail to start
+("could not load mandatory module"). Mitigations:
+
+- Keep `flags = [ nofail ]` in the echo-cancel module (the example config has it).
+- The Arch packages pin `onnxruntime` to the minor version they were built against, so pacman
+  holds the upgrade back until a matching package is available, and install a pacman hook that
+  runs `spa-aec-dtln-check-ort` after any `onnxruntime*` change and tells you to rebuild.
+- `spa-aec-dtln-check-ort [plugin.so]` can be run by hand on any distribution.
 
 ## Models
 

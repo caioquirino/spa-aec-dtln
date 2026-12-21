@@ -6,7 +6,9 @@ pkgdesc='DTLN-aec neural echo-cancel backend for PipeWire (module-echo-cancel), 
 arch=('x86_64')
 url='https://github.com/caioquirino/spa-aec-dtln'
 license=('MIT')
-depends=('pipewire' 'onnxruntime')
+# ONNX Runtime versions its symbols per release: pin the minor it is built against and bump this
+# range (and rebuild) together with each onnxruntime release.
+depends=('pipewire' 'onnxruntime>=1.32' 'onnxruntime<1.33')
 makedepends=('meson' 'gcc' 'git' 'uv')
 optdepends=('uv: lets spa-aec-dtln-install-models re-create the models in your home directory')
 provides=('spa-aec-dtln')
@@ -49,4 +51,5 @@ package() {
   install -dm755 "$pkgdir/usr/share/licenses/$pkgname"
   mv "$pkgdir/usr/share/doc/spa-aec-dtln/LICENSE" "$pkgdir/usr/share/doc/spa-aec-dtln/NOTICE" \
     "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 spa-aec-dtln/packaging/arch/spa-aec-dtln.hook "$pkgdir/usr/share/libalpm/hooks/spa-aec-dtln.hook"
 }

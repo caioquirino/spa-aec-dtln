@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# spa-aec-dtln-check-ort: warn when the installed ONNX Runtime no longer matches the one the
+# plugin was linked against (ONNX Runtime versions its symbols per release, so a minor upgrade
+# makes the dynamic loader reject the plugin). Always exits 0 so it is safe in package hooks.
+PLUGIN="${1:-@PLUGIN@}"
+
+[ -e "$PLUGIN" ] || exit 0            # plugin not installed: nothing to check
+# Plugins built with a bundled ONNX Runtime resolve it through their RPATH and are not affected.
+missing=$(ldd -r "$PLUGIN" 2>&1 | grep -E "not found|version .* not found" || true)
+[ -z "$missing" ] && exit 0
+
+cat >&2 <<MSG
+==> WARNING: spa-aec-dtln no longer matches the installed ONNX Runtime:
+$(printf '%s\n' "$missing" | sed 's/^/      /')
+    PipeWire cannot load the DTLN echo-cancel backend until the plugin is rebuilt against the
+    new library. Rebuild spa-aec-dtln (for example: yay -S spa-aec-dtln-git), then restart
+    PipeWire: systemctl --user restart pipewire
+    With "flags = [ nofail ]" on the echo-cancel module (as in the example config) PipeWire
+    keeps running without echo cancellation meanwhile.
+MSG
+exit 0
